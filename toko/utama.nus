@@ -1,0 +1,44 @@
+// Mulai aplikasi dan navigasi kembali antarlayar.
+fungsi utama() {
+    abi_hp = toko_abi()
+    toko_notifikasi_hapus()
+    toko_jadwal_periksa()
+    jika muat_katalog_tersimpan() {
+        pesan = "Katalog tersimpan tampil, " +
+            teks(panjang(daftar)) +
+            " aplikasi. Pilih kelompok aplikasi, atau " +
+            "Segarkan Katalog untuk yang terbaru."
+    } kalau tidak {
+        daftar = []
+        katalog_ada = salah
+        pesan = "Katalog belum pernah diambil. Tekan " +
+            "Segarkan Katalog untuk mengambilnya."
+    }
+    // Uji mandiri di komputer: kelompok dan logika tombol.
+    cetak(pesan)
+    untuk k dalam kelompok_semua {
+        cetak(k, jumlah_kelompok(k))
+    }
+    untuk a dalam daftar {
+        cetak(a.nama, keadaan_aplikasi(a), tombol_utama(a))
+    }
+}
+
+fungsi kembali_layar() {
+    jika layar == "rincian" atau layar == "unduh" {
+        layar = "daftar"
+        pesan = "Kelompok " + kelompok_dipilih
+        kembali 1
+    }
+    jika layar == "teks" {
+        layar = "rincian"
+        pesan = aplikasi_dipilih.nama
+        kembali 1
+    }
+    jika layar == "daftar" {
+        layar = "kelompok"
+        pesan = "Pilih kelompok aplikasi"
+        kembali 1
+    }
+    kembali 0
+}

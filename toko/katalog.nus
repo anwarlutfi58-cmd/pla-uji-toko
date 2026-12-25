@@ -1,0 +1,33 @@
+// Katalog: simpanan katalog terakhir dan memuatnya saat mulai.
+// Katalog terakhir yang berhasil diambil disimpan di
+// penyimpanan aplikasi, supaya langsung tampil penuh saat
+// aplikasi dibuka lagi sesudah latar dihapus, tanpa harus
+// Segarkan dan tanpa internet. Segarkan hanya mengambil
+// yang terbaru.
+fungsi jalur_katalog() {
+    isi folder = folder_aplikasi()
+    jika folder == "" atau folder == 0 {
+        kembali "katalog-tersimpan.json"
+    }
+    kembali folder + "/katalog-tersimpan.json"
+}
+
+// Pakai teks katalog bila sah dan berisi aplikasi.
+// Katalog rusak/kosong tidak menimpa yang sedang tampil.
+fungsi pakai_katalog(teks_json) {
+    jika panjang(teks_json) == 0 { kembali salah }
+    isi katalog = json_urai(teks_json)
+    jika katalog == kosong { kembali salah }
+    jika ada(katalog, "aplikasi") == salah { kembali salah }
+    jika panjang(katalog.aplikasi) == 0 { kembali salah }
+    daftar = katalog.aplikasi
+    katalog_ada = benar
+    jika ada(katalog, "versiKatalog") {
+        versi_katalog = katalog.versiKatalog
+    }
+    kembali benar
+}
+
+fungsi muat_katalog_tersimpan() {
+    kembali pakai_katalog(baca_berkas(jalur_katalog()))
+}

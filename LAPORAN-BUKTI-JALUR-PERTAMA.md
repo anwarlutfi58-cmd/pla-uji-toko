@@ -58,3 +58,93 @@ arm64-v8a, armeabi-v7a, x86_64).
 
 PLA Store yang terbit TIDAK diganti sebelum terbukti setara dan
 Bos uji di HP.
+
+## Tahap mesin toko (25 Des 2026, perintah Bos 09.16 WIB)
+
+Mesin yang kurang ditambahkan ke jalur pertama
+(`runtime/jalur_toko.h`, host `toko_*`):
+
+- Pasang APK satu pencet: PackageInstaller Session,
+  USER_ACTION_NOT_REQUIRED Android 12+, konfirmasi sistem
+  langsung bila Android mewajibkan; verifikasi sebelum
+  pasang: semua penandatangan sidik jari kunci PLA resmi
+  (dipaku konstanta), nama paket cocok katalog,
+  versionCode tidak turun dari katalog/terpasang.
+- Baca versi terpasang + nama versi + ABI HP; tombol
+  Instal aplikasi/Perbarui aplikasi/Buka persis, Lepas
+  aplikasi lewat PackageInstaller, Buka aplikasi.
+- Notifikasi cerdas: hanya pembaruan sungguhan, sekali
+  saja per tanda paket+versionCode, hilang sendiri
+  10 menit, ketuk membuka aplikasi, pemeriksaan latar
+  alarm 12 jam + sesudah HP hidup ulang.
+- Unduhan persen transparan (persen, MB dari total,
+  kecepatan, sisa detik), Batal sungguhan, lanjut sesudah
+  putus dengan Range, umumkan TalkBack tiap 25 persen,
+  hanya HTTPS GitHub resmi PLA.
+- Izin manifest minimal mode toko (INTERNET,
+  REQUEST_INSTALL_PACKAGES, REQUEST_DELETE_PACKAGES,
+  UPDATE_PACKAGES_WITHOUT_USER_ACTION, POST_NOTIFICATIONS,
+  QUERY_ALL_PACKAGES, RECEIVE_BOOT_COMPLETED),
+  allowBackup=false, usesCleartextTraffic=false, hanya
+  MainActivity diekspor, penerima status tidak diekspor,
+  queries paket katalog.
+- Tanda tangan kunci PLA resmi: pengemas menerima kunci
+  dari luar (brankas lokal, PEM sementara dihapus),
+  sidik jari APK terverifikasi apksigner persis resmi.
+- Runtime tidak lagi hanya kenal paket equalizer/media:
+  paket aktif ditentukan dari kelas MainActivity
+  (ujitoko/store dikenal), aset bytecode umum program.nbc.
+
+Bukti komputer: runtime 3 ABI terbangun clang; 87 uji
+bahasa lulus; logika tombol terbukti di CLI (belum
+terpasang=Instal, lebih lama=Perbarui, terbaru=Buka);
+harness JNIEnv tiruan ASAN/UBSAN menjalankan aplikasi uji
+(tombol pertama "Alat Bantu, 1 aplikasi"; asersi harness
+khusus label PlaEqualizer tidak berlaku); aapt2: paket
+id.pla.ujitoko versi 0.2-uji, izin minimal, receiver
+exported=false; apksigner: sidik jari resmi.
+
+Terbit untuk uji Bos: repo `pla-uji-toko`, Release
+prerelease `uji-v0.2`, aset PlaUjiToko-uji-v0.2.apk
+(1.049.158 byte, hash cocok unduhan publik). PLA Store
+resmi dan katalog tidak diubah. Sisa jujur: perilaku di
+HP fisik (satu pencet senyap, TalkBack, notifikasi,
+alarm) menunggu uji Bos; belum diklaim setara sebelum itu.
+
+## Uji-v0.3: katalog tersimpan + berkas terpisah (26 Des 2026)
+
+Keluhan Bos: sesudah latar dihapus, sebagian aplikasi
+tidak nampak sebelum Segarkan dipencet. Akar penyebab:
+katalog asli hanya di ingatan proses dan tidak pernah
+disimpan; proses baru kembali ke katalog contoh 3
+aplikasi (Musik dan Audio serta Aksesibilitas kosong).
+
+Perbaikan: katalog yang berhasil diambil disimpan ke
+penyimpanan aplikasi (katalog-tersimpan.json) dan
+langsung tampil penuh saat aplikasi dibuka lagi, tanpa
+Segarkan dan tanpa internet. Segarkan hanya mengambil
+yang terbaru; gagal/rusak tidak mengosongkan tampilan
+dan tidak menimpa simpanan. Belum pernah ada simpanan:
+pesan jelas meminta Segarkan Katalog, bukan daftar
+sebagian. Katalog contoh dihapus.
+
+Program dipisah berkas pendek per bagian (perintah Bos,
+tampilan jangan berubah): uji-toko.nus 16 baris hanya
+memasukkan toko/keadaan.nus 30, toko/katalog.nus 33,
+toko/aplikasi.nus 57, toko/utama.nus 44,
+toko/segarkan.nus 40, toko/unduhan.nus 71,
+toko/teks.nus 8, toko/tombol.nus 20, toko/layar.nus 112,
+toko/sentuh.nus 82 baris.
+
+Bukti tampilan sama persis: bytecode hasil kompilasi
+sebelum dan sesudah pemisahan identik byte demi byte
+(13.443 byte). Selisih teks terhadap uji-v0.2 hanya
+bagian katalog (katalog contoh hilang, pesan katalog
+tersimpan/gagal); semua label tombol, menu, urutan,
+dan teks lain sama. Bukti katalog: belum ada simpanan
+keadaan awal jelas; Segarkan berhasil tersimpan; proses
+baru tanpa Segarkan tampil penuh 3/1/2/4/1; Segarkan
+gagal kosong/rusak tetap tampil penuh dan simpanan
+tidak tertimpa. 87 uji bahasa lulus. APK uji-v0.3
+paket id.pla.ujitoko, izin minimal, sidik jari kunci
+PLA resmi persis. PLA Store resmi/katalog tidak diubah.

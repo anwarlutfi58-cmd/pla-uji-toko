@@ -1,0 +1,57 @@
+// Logika aplikasi: kelompok, varian, keadaan, tombol utama.
+fungsi jumlah_kelompok(kelompok) {
+    isi jumlah = 0
+    untuk a dalam daftar {
+        jika a.kategori == kelompok { jumlah = jumlah + 1 }
+    }
+    kembali jumlah
+}
+
+// Varian yang cocok dengan HP: abi sama, atau universal.
+fungsi varian_pilih(a) {
+    isi cadangan = kosong
+    untuk v dalam a.varian {
+        jika v.abi == abi_hp { kembali v }
+        jika v.abi == "universal" { cadangan = v }
+    }
+    jika cadangan != kosong { kembali cadangan }
+    kembali a.varian[0]
+}
+
+fungsi keadaan_aplikasi(a) {
+    isi v = varian_pilih(a)
+    isi terpasang = toko_versi_terpasang(a.package)
+    jika terpasang < 0 { kembali "belum terpasang" }
+    jika v.versionCode > terpasang {
+        kembali "ada pembaruan versi " + v.versionName
+    }
+    kembali "sudah terbaru versi " + v.versionName
+}
+
+fungsi tombol_utama(a) {
+    isi v = varian_pilih(a)
+    isi terpasang = toko_versi_terpasang(a.package)
+    jika terpasang < 0 { kembali "Instal aplikasi" }
+    jika v.versionCode > terpasang {
+        kembali "Perbarui aplikasi"
+    }
+    kembali "Buka"
+}
+
+fungsi nilai_status(teks_status, kunci) {
+    untuk potong dalam pisah_teks(teks_status, ";") {
+        isi bagian = pisah_teks(potong, "=")
+        jika panjang(bagian) >= 2 dan bagian[0] == kunci {
+            kembali bagian[1]
+        }
+    }
+    kembali ""
+}
+
+fungsi jalur_tanda() {
+    isi folder = folder_aplikasi()
+    jika folder == "" atau folder == 0 {
+        kembali "tanda-notifikasi.txt"
+    }
+    kembali folder + "/tanda-notifikasi.txt"
+}

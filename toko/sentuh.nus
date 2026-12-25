@@ -1,0 +1,82 @@
+// Sentuhan: ketuk tombol menjalankan aksinya.
+fungsi klik_pada(x, y) {
+    sentuh(x, y, 0)
+    kembali kosong
+}
+
+fungsi sentuh(x, y, jenis) {
+    jika jenis != 0 { kembali kosong }
+    untuk t dalam tombol {
+        jika x >= t[0] dan x <= t[0] + t[2] dan
+           y >= t[1] dan y <= t[1] + t[3] {
+            isi label = t[4]
+            jika layar == "kelompok" {
+                untuk k dalam kelompok_semua {
+                    jika label == k {
+                        kelompok_dipilih = k
+                        layar = "daftar"
+                        pesan = "Kelompok " + k + ", " +
+                            teks(jumlah_kelompok(k)) +
+                            " aplikasi"
+                    }
+                }
+                jika label == "Segarkan Katalog" {
+                    aksi_segarkan()
+                }
+            }
+            jika layar == "daftar" {
+                untuk a dalam daftar {
+                    jika label == a.nama {
+                        aplikasi_dipilih = a
+                        layar = "rincian"
+                        pesan = a.nama + ", M Lutfi Anwar, " +
+                            keadaan_aplikasi(a)
+                    }
+                }
+            }
+            jika layar == "rincian" {
+                jika label == "Instal aplikasi" atau
+                   label == "Perbarui aplikasi" atau
+                   label == "Buka" {
+                    aksi_pasang_atau_buka()
+                }
+                jika label == "Lepas aplikasi" {
+                    toko_lepas(aplikasi_dipilih.package,
+                               aplikasi_dipilih.nama)
+                    pesan = teks(toko_status())
+                }
+                jika label == "Tentang aplikasi ini" {
+                    isi deskripsi = ""
+                    jika ada(aplikasi_dipilih, "deskripsi") {
+                        deskripsi = aplikasi_dipilih.deskripsi
+                    }
+                    buka_teks("Tentang aplikasi ini",
+                              deskripsi)
+                }
+                jika label == "Yang baru" {
+                    isi catatan = ""
+                    jika ada(aplikasi_dipilih, "catatan") {
+                        catatan = aplikasi_dipilih.catatan
+                    }
+                    buka_teks("Yang baru", catatan)
+                }
+            }
+            jika layar == "unduh" {
+                jika label == "Batal" {
+                    toko_unduh_batal()
+                    pesan = "Membatalkan unduhan"
+                }
+                jika label == "Coba lagi" {
+                    aksi_pasang_atau_buka()
+                }
+            }
+            jika layar == "teks" {
+                jika label == "Baca selengkapnya" {
+                    teks_semua = benar
+                    pesan = teks_judul + ", selengkapnya"
+                }
+            }
+            jika label == "Kembali" { kembali_layar() }
+        }
+    }
+}

@@ -1,0 +1,71 @@
+// Unduhan persen + Batal dan pemasangan satu pencet.
+fungsi aksi_pasang_atau_buka() {
+    isi a = aplikasi_dipilih
+    isi kata = tombol_utama(a)
+    jika kata == "Buka" {
+        jika toko_buka(a.package) == 1 {
+            pesan = "Membuka " + a.nama
+        } kalau tidak {
+            pesan = a.nama + " gagal dibuka"
+        }
+        kembali kosong
+    }
+    isi v = varian_pilih(a)
+    isi folder = folder_aplikasi()
+    unduh_paket = a.package
+    unduh_nama = a.nama
+    unduh_versi_min = v.versionCode
+    unduh_jalur = folder + "/" + a.package + ".apk"
+    sudah_pasang = salah
+    isi hasil = toko_unduh(v.url, unduh_jalur)
+    jika mengandung(teks(hasil), "status=gagal") {
+        pesan = "Unduhan gagal dimulai: " +
+            nilai_status(teks(hasil), "sebab")
+        kembali kosong
+    }
+    layar = "unduh"
+    pesan = "Mengunduh " + a.nama
+}
+
+fungsi periksa_unduhan() {
+    isi status = teks(toko_unduh_status())
+    isi keadaan = nilai_status(status, "keadaan")
+    isi persen = nilai_status(status, "persen")
+    isi byte_selesai = angka(nilai_status(status, "byte"))
+    isi total = angka(nilai_status(status, "total"))
+    isi kecepatan = angka(nilai_status(status, "kecepatan"))
+    isi sisa = angka(nilai_status(status, "sisa_detik"))
+    jika keadaan == "mengunduh" {
+        jika persen == "-1" {
+            pesan = "Mengunduh " + unduh_nama + ", " +
+                teks(bulat(byte_selesai / 1048576)) + " MB"
+        } kalau tidak {
+            pesan = "Mengunduh " + unduh_nama + " " + persen +
+                " persen, " +
+                teks(bulat(byte_selesai / 1048576)) + " dari " +
+                teks(bulat(total / 1048576)) + " MB, kecepatan " +
+                teks(bulat(kecepatan / 1024)) +
+                " KB per detik, sisa " + teks(sisa) + " detik"
+        }
+    }
+    jika keadaan == "selesai" dan sudah_pasang == salah {
+        sudah_pasang = benar
+        isi hasil = toko_pasang(unduh_jalur, unduh_paket,
+                                unduh_nama, unduh_versi_min)
+        pesan = teks(toko_status())
+        jika mengandung(teks(hasil), "status=gagal") {
+            pesan = "Pemasangan ditolak: " +
+                nilai_status(teks(hasil), "sebab")
+        }
+        layar = "rincian"
+    }
+    jika keadaan == "gagal" {
+        pesan = "Unduhan gagal: " +
+            nilai_status(status, "sebab") +
+            ". Tekan Coba lagi untuk melanjutkan."
+    }
+    jika keadaan == "dibatalkan" {
+        pesan = "Unduhan dibatalkan"
+    }
+    kembali keadaan
+}

@@ -1,0 +1,20 @@
+// Tombol dan kepala layar: satu label akses utuh per tombol.
+fungsi tombol_baru(x, y, lebar, tinggi, label, label_akses) {
+    gambar_kotak_bulat(x, y, lebar, tinggi, 18, 52, 60, 84)
+    gambar_teks(x + 16, y + tinggi * 0.32, tinggi * 0.36,
+                label, 255, 255, 255)
+    tambah(tombol, [x, y, lebar, tinggi, label])
+    // Satu label akses utuh: terbaca TalkBack satu kali.
+    catat_tombol(x, y, lebar, tinggi + 6, label_akses)
+}
+
+fungsi gambar_kepala(judul) {
+    isi lebar_layar = layar_lebar()
+    isi tepi = lebar_layar * 0.04
+    gambar_latar(16, 22, 38)
+    gambar_teks(tepi, tepi * 0.7, lebar_layar * 0.07,
+                judul, 255, 255, 255)
+    gambar_teks(tepi, tepi * 0.7 + lebar_layar * 0.09,
+                lebar_layar * 0.038, pesan, 255, 220, 120)
+    kembali tepi * 0.7 + lebar_layar * 0.17
+}

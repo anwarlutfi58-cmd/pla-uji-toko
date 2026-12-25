@@ -1,0 +1,8 @@
+// Layar teks per paragraf: Tentang aplikasi ini dan Yang baru.
+fungsi buka_teks(judul, isi_teks) {
+    teks_judul = judul
+    teks_paragraf = pisah_teks(isi_teks, "\n\n")
+    teks_semua = salah
+    layar = "teks"
+    pesan = judul
+}

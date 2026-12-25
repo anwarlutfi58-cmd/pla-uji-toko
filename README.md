@@ -5,13 +5,21 @@ resmi dan tidak masuk katalog PLA Store.
 
 Dibangun dengan Bahasa Nusantara jalur pertama (zip
 21 Desember 2026): kompiler Python, runtime C asli, pengemas
-APK buatan sendiri. Mesin toko baru di `jalur_toko.h`:
+APK buatan sendiri. Mesin toko di `jalur_toko.h`:
 pasang APK satu pencet dengan verifikasi sidik jari kunci
 PLA resmi, baca versi terpasang, lepas/buka aplikasi,
 unduhan persen + Batal + lanjut sesudah putus, notifikasi
 pembaruan sekali saja hilang 10 menit, pemeriksaan latar
 tiap 12 jam, izin minimal, tanda tangan kunci PLA resmi.
 
-APK uji ada di Release prerelease `uji-v0.2` dan berkas
-`PlaUjiToko-uji-v0.2.apk` di repo ini. PLA Store resmi
+Uji-v0.3: katalog yang berhasil diambil tersimpan dan
+langsung tampil penuh saat aplikasi dibuka lagi sesudah
+latar dihapus, tanpa harus Segarkan dulu. Program dipisah
+berkas-berkas pendek per bagian di folder `toko/`
+(`uji-toko.nus` hanya memasukkannya berurutan), tampilan
+sama persis uji-v0.2.
+
+APK uji ada di artefak build terbaru (menu Unduh APK
+terbaru), Release prerelease `uji-v0.3`, dan berkas
+`PlaUjiToko-uji-v0.3.apk` di repo ini. PLA Store resmi
 tidak berubah sebelum hasil uji di HP dinyatakan beres.

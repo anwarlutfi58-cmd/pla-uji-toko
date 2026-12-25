@@ -1,0 +1,30 @@
+// Keadaan PlaUjiToko: variabel bersama dan daftar kelompok.
+// PlaUjiToko — aplikasi uji terpisah Bahasa Nusantara jalur
+// pertama untuk kebutuhan PLA Store. BUKAN PLA Store, paket
+// id.pla.ujitoko, tidak masuk katalog. Mesin toko jalur
+// pertama (runtime/jalur_toko.h): baca versi terpasang,
+// instal/perbarui satu pencet dengan verifikasi sidik jari
+// kunci PLA resmi, lepas, buka, unduhan persen + Batal +
+// lanjut sesudah putus, notifikasi sekali hilang 10 menit,
+// pemeriksaan latar berkala.
+
+isi pesan = "PlaUjiToko siap"
+isi tombol = []
+isi layar = "kelompok"
+isi kelompok_dipilih = ""
+isi aplikasi_dipilih = kosong
+isi daftar = []
+isi abi_hp = ""
+isi unduh_paket = ""
+isi unduh_nama = ""
+isi unduh_jalur = ""
+isi unduh_versi_min = 0
+isi sudah_pasang = salah
+isi teks_judul = ""
+isi teks_paragraf = []
+isi teks_semua = salah
+isi katalog_ada = salah
+isi versi_katalog = 0
+
+isi kelompok_semua = ["Alat Bantu", "Game", "Musik dan Audio",
+                      "Aksesibilitas", "Islami"]

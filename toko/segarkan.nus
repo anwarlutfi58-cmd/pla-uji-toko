@@ -1,0 +1,40 @@
+// Segarkan katalog dan notifikasi pembaruan sekali saja.
+fungsi aksi_segarkan() {
+    isi isi_katalog = internet_ambil(
+        "https://raw.githubusercontent.com/anwarlutfi58-cmd/pla-store/main/katalog.json")
+    jika pakai_katalog(isi_katalog) == salah {
+        jika katalog_ada {
+            pesan = "Katalog terbaru gagal diambil, " +
+                "periksa internet. Katalog tersimpan " +
+                "tetap tampil, " + teks(panjang(daftar)) +
+                " aplikasi."
+        } kalau tidak {
+            pesan = "Katalog gagal diambil, periksa " +
+                "internet, lalu tekan Segarkan Katalog lagi."
+        }
+        kembali kosong
+    }
+    // Simpan supaya tampil lagi sesudah latar dihapus.
+    tulis_berkas(jalur_katalog(), isi_katalog)
+    pesan = "Katalog asli terambil dan tersimpan, " +
+        teks(panjang(daftar)) + " aplikasi, versi katalog " +
+        teks(versi_katalog)
+    // Beritahu pembaruan sungguhan sekali saja.
+    isi tanda = ""
+    isi jumlah = 0
+    untuk a dalam daftar {
+        isi v = varian_pilih(a)
+        isi terpasang = toko_versi_terpasang(a.package)
+        jika terpasang >= 0 dan v.versionCode > terpasang {
+            tanda = tanda + a.package + "=" +
+                teks(v.versionCode) + ";"
+            jumlah = jumlah + 1
+        }
+    }
+    jika jumlah > 0 dan baca_berkas(jalur_tanda()) != tanda {
+        toko_notifikasi("Pembaruan tersedia",
+            teks(jumlah) +
+            " aplikasi PLA bisa diperbarui. Ketuk untuk membuka toko.")
+        tulis_berkas(jalur_tanda(), tanda)
+    }
+}

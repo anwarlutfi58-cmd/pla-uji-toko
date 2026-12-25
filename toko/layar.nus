@@ -1,0 +1,112 @@
+// Gambar semua layar: kelompok, daftar, rincian, unduh, teks.
+fungsi gambar() {
+    tombol = []
+    catat_status(pesan)
+    isi lebar_layar = layar_lebar()
+    isi tinggi_layar = layar_tinggi()
+    isi tepi = lebar_layar * 0.04
+    isi lebar = lebar_layar - tepi * 2
+    isi tinggi_baris = tinggi_layar * 0.075
+    jika layar == "kelompok" {
+        isi y = gambar_kepala("PlaUjiToko")
+        untuk k dalam kelompok_semua {
+            isi label = k + ", " + teks(jumlah_kelompok(k)) +
+                " aplikasi"
+            tombol_baru(tepi, y, lebar, tinggi_baris, k, label)
+            y = y + tinggi_baris + 10
+        }
+        tombol_baru(tepi, y, lebar, tinggi_baris,
+                    "Segarkan Katalog", "Segarkan Katalog")
+    }
+    jika layar == "daftar" {
+        isi y = gambar_kepala(kelompok_dipilih)
+        untuk a dalam daftar {
+            jika a.kategori == kelompok_dipilih {
+                isi label = a.nama + ", M Lutfi Anwar, " +
+                    keadaan_aplikasi(a)
+                tombol_baru(tepi, y, lebar, tinggi_baris,
+                            a.nama, label)
+                y = y + tinggi_baris + 10
+            }
+        }
+        tombol_baru(tepi, y, lebar, tinggi_baris,
+                    "Kembali", "Kembali")
+    }
+    jika layar == "rincian" {
+        isi a = aplikasi_dipilih
+        isi v = varian_pilih(a)
+        isi y = gambar_kepala(a.nama)
+        isi kata = tombol_utama(a)
+        tombol_baru(tepi, y, lebar, tinggi_baris, kata,
+                    kata + " " + a.nama)
+        y = y + tinggi_baris + 10
+        jika toko_versi_terpasang(a.package) >= 0 {
+            tombol_baru(tepi, y, lebar, tinggi_baris,
+                        "Lepas aplikasi",
+                        "Lepas aplikasi " + a.nama)
+            y = y + tinggi_baris + 10
+        }
+        tombol_baru(tepi, y, lebar, tinggi_baris,
+                    "Tentang aplikasi ini",
+                    "Tentang aplikasi ini, " + a.nama)
+        y = y + tinggi_baris + 10
+        tombol_baru(tepi, y, lebar, tinggi_baris,
+                    "Yang baru", "Yang baru, " + a.nama)
+        y = y + tinggi_baris + 10
+        isi rincian = "Versi " + v.versionName + ", " +
+            v.label + ", ukuran " +
+            teks(bulat(v.ukuranByte / 1048576)) + " MB, " +
+            keadaan_aplikasi(a)
+        tombol_baru(tepi, y, lebar, tinggi_baris,
+                    "Rincian", rincian)
+        y = y + tinggi_baris + 10
+        tombol_baru(tepi, y, lebar, tinggi_baris,
+                    "Kembali", "Kembali")
+    }
+    jika layar == "unduh" {
+        isi keadaan = periksa_unduhan()
+        isi y = gambar_kepala("Mengunduh")
+        tombol_baru(tepi, y, lebar, tinggi_baris,
+                    "Kemajuan", pesan)
+        y = y + tinggi_baris + 10
+        jika keadaan == "mengunduh" {
+            tombol_baru(tepi, y, lebar, tinggi_baris,
+                        "Batal", "Batal unduhan " + unduh_nama)
+            y = y + tinggi_baris + 10
+        }
+        jika keadaan == "gagal" atau keadaan == "dibatalkan" {
+            tombol_baru(tepi, y, lebar, tinggi_baris,
+                        "Coba lagi",
+                        "Coba lagi unduh " + unduh_nama)
+            y = y + tinggi_baris + 10
+        }
+        tombol_baru(tepi, y, lebar, tinggi_baris,
+                    "Kembali", "Kembali")
+    }
+    jika layar == "teks" {
+        isi y = gambar_kepala(teks_judul)
+        isi batas = panjang(teks_paragraf)
+        jika batas > 3 dan teks_semua == salah {
+            batas = 3
+        }
+        isi i = 0
+        selama i < batas {
+            isi paragraf = rapikan_teks(teks_paragraf[i])
+            jika panjang(paragraf) > 0 {
+                tombol_baru(tepi, y, lebar, tinggi_baris,
+                            paragraf, paragraf)
+                y = y + tinggi_baris + 10
+            }
+            i = i + 1
+        }
+        jika panjang(teks_paragraf) > 3 dan
+           teks_semua == salah {
+            tombol_baru(tepi, y, lebar, tinggi_baris,
+                        "Baca selengkapnya",
+                        "Baca selengkapnya")
+            y = y + tinggi_baris + 10
+        }
+        tombol_baru(tepi, y, lebar, tinggi_baris,
+                    "Kembali", "Kembali")
+    }
+}
