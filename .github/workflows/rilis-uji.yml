@@ -1,0 +1,16 @@
+name: Rilis uji PlaUjiToko
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  unggah:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ambil APK uji dari repo
+        run: curl -fsSL -o PlaUjiToko-uji-v0.2.apk https://raw.githubusercontent.com/anwarlutfi58-cmd/pla-uji-toko/main/PlaUjiToko-uji-v0.2.apk
+      - name: Unggah ke Release prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: anwarlutfi58-cmd/pla-uji-toko
+        run: gh release upload uji-v0.2 PlaUjiToko-uji-v0.2.apk --clobber
