@@ -72,6 +72,8 @@ fungsi dp_ekspresi(e, slot) {
         untuk butir dalam e[1] {
             dp_ekspresi(butir, slot + 1)
             dp_ambil_slot(slot, DP_R_TMP)
+            dp_pancar(["check-cast", DP_R_TMP,
+                "Ljava/util/ArrayList;"])
             dp_ambil_slot(slot + 1, DP_R_TMP2)
             dp_invoke("invoke-virtual",
                 ["Ljava/util/ArrayList;", "add", "Z",
@@ -137,6 +139,8 @@ fungsi dp_ekspresi(e, slot) {
         dp_konversi_ke_reg(slot + 2, "I", DP_R_ARG + 1)
         dp_pancar(["if-ltz", DP_R_ARG + 1, label_kosong])
         dp_ambil_slot(slot + 1, DP_R_ARG)
+        dp_pancar(["check-cast", DP_R_ARG,
+            "Ljava/util/ArrayList;"])
         dp_invoke("invoke-virtual",
             ["Ljava/util/ArrayList;", "size", "I", []],
             [DP_R_ARG])
@@ -437,6 +441,8 @@ fungsi dp_panggil(e, slot) {
             panjang(argumen) >= 1 {
         dp_ekspresi(argumen[0], slot + 1)
         dp_ambil_slot(slot + 1, DP_R_ARG)
+        dp_pancar(["check-cast", DP_R_ARG,
+            "Ljava/util/ArrayList;"])
         dp_invoke("invoke-virtual",
             ["Ljava/util/ArrayList;", "size", "I", []],
             [DP_R_ARG])
@@ -452,6 +458,8 @@ fungsi dp_panggil(e, slot) {
         dp_ekspresi(argumen[1], slot + 2)
         dp_konversi_ke_reg(slot + 2, "I", DP_R_ARG + 1)
         dp_ambil_slot(slot + 1, DP_R_ARG)
+        dp_pancar(["check-cast", DP_R_ARG,
+            "Ljava/util/ArrayList;"])
         dp_invoke("invoke-virtual",
             ["Ljava/util/ArrayList;", "get",
              "Ljava/lang/Object;", ["I"]],
@@ -512,6 +520,8 @@ fungsi dp_panggil(e, slot) {
             "Ljava/util/ArrayList;"])
         dp_pancar(["if-eqz", DP_R_INT, label_lambat])
         dp_ambil_slot(slot + 1, DP_R_ARG)
+        dp_pancar(["check-cast", DP_R_ARG,
+            "Ljava/util/ArrayList;"])
         dp_ambil_slot(slot + 2, DP_R_ARG + 1)
         dp_invoke("invoke-virtual",
             ["Ljava/util/ArrayList;", "add", "Z",
@@ -549,6 +559,8 @@ fungsi dp_panggil(e, slot) {
             "Ljava/util/ArrayList;"])
         dp_pancar(["if-eqz", DP_R_INT, label_kamus])
         dp_ambil_slot(slot + 1, DP_R_ARG)
+        dp_pancar(["check-cast", DP_R_ARG,
+            "Ljava/util/ArrayList;"])
         dp_invoke("invoke-virtual",
             ["Ljava/util/ArrayList;", "size", "I", []],
             [DP_R_ARG])
@@ -561,6 +573,8 @@ fungsi dp_panggil(e, slot) {
             "Ljava/util/LinkedHashMap;"])
         dp_pancar(["if-eqz", DP_R_INT, label_lambat])
         dp_ambil_slot(slot + 1, DP_R_ARG)
+        dp_pancar(["check-cast", DP_R_ARG,
+            "Ljava/util/LinkedHashMap;"])
         dp_invoke("invoke-virtual",
             ["Ljava/util/LinkedHashMap;", "size", "I",
              []],

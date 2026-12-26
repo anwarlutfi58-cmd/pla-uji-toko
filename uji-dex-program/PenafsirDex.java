@@ -767,9 +767,14 @@ public class PenafsirDex {
                                 if (op == 0x47) {
                                     regs[aa] = (Boolean) v
                                         ? 1 : 0;
-                                } else if (v instanceof Byte ||
+                                } else if (op != 0x46 &&
+                                        (v instanceof Byte ||
                                         v instanceof Short ||
-                                        v instanceof Character) {
+                                        v instanceof Character)) {
+                                    // aget-byte/char/short
+                                    // memberi int; aget-object
+                                    // (0x46) memberi objeknya
+                                    // apa adanya seperti ART.
                                     regs[aa] = keInt(v);
                                 } else {
                                     regs[aa] = v;

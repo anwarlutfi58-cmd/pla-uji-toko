@@ -517,6 +517,8 @@ fungsi dp_panjang_slot(slot_sumber, slot_hasil) {
         "Ljava/util/ArrayList;"])
     dp_pancar(["if-eqz", DP_R_INT, label_kamus])
     dp_ambil_slot(slot_sumber, DP_R_ARG)
+    dp_pancar(["check-cast", DP_R_ARG,
+        "Ljava/util/ArrayList;"])
     dp_invoke("invoke-virtual",
         ["Ljava/util/ArrayList;", "size", "I", []],
         [DP_R_ARG])
@@ -529,6 +531,8 @@ fungsi dp_panjang_slot(slot_sumber, slot_hasil) {
         "Ljava/util/LinkedHashMap;"])
     dp_pancar(["if-eqz", DP_R_INT, label_lambat])
     dp_ambil_slot(slot_sumber, DP_R_ARG)
+    dp_pancar(["check-cast", DP_R_ARG,
+        "Ljava/util/LinkedHashMap;"])
     dp_invoke("invoke-virtual",
         ["Ljava/util/LinkedHashMap;", "size", "I", []],
         [DP_R_ARG])
@@ -694,6 +698,7 @@ fungsi dp_pernyataan(p) {
         isi label_bukan_lempar = dp_label_baru()
         isi label_simpan = dp_label_baru()
         dp_lompat_jika_salah(DP_R_INT, label_bukan_lempar)
+        dp_pancar(["check-cast", DP_R_EXC, DP_DESC_LEMPAR])
         dp_pancar(["iget-object", DP_R_TMP, DP_R_EXC,
             [DP_DESC_LEMPAR, "nilai", "Ljava/lang/Object;"]])
         dp_pancar(["goto/32", label_simpan])
@@ -747,6 +752,8 @@ fungsi dp_panggil_bawaan_dari_slot(nama, slot_arg,
     isi i = 0
     selama i < panjang(slot_arg) {
         dp_ambil_slot(slot_hasil, DP_R_TMP)
+        dp_pancar(["check-cast", DP_R_TMP,
+            "Ljava/util/ArrayList;"])
         dp_ambil_slot(slot_arg[i], DP_R_TMP2)
         dp_invoke("invoke-virtual",
             ["Ljava/util/ArrayList;", "add", "Z",

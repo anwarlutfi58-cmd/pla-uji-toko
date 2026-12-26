@@ -37,7 +37,9 @@ isi DP_ANTARMUKA_JAVA = {
     "Ljava/util/Iterable;": benar,
     "Ljava/lang/CharSequence;": benar,
     "Ljava/lang/Comparable;": benar,
-    "Ljava/io/Closeable;": benar
+    "Ljava/io/Closeable;": benar,
+    "Landroid/view/SurfaceHolder;": benar,
+    "Landroid/content/SharedPreferences;": benar
 }
 
 fungsi dp_literal_teks(e, keterangan, baris) {
@@ -127,6 +129,12 @@ fungsi dp_double_ke_reg(deskriptor, reg) {
 fungsi dp_konversi_ke_reg(slot, deskriptor, reg) {
     jika bukan dp_jenis_primitif(deskriptor) {
         dp_ambil_slot(slot, reg)
+        // Register frame berjenis Object; verifier ART
+        // menolak argumen rujukan tanpa check-cast ke
+        // jenis parameternya.
+        jika deskriptor != "Ljava/lang/Object;" {
+            dp_pancar(["check-cast", reg, deskriptor])
+        }
         kembali 1
     }
     jika deskriptor == "Z" {
@@ -354,6 +362,11 @@ fungsi dp_intrinsik(nama, argumen, slot, baris) {
         isi regs = []
         jika nama == "dex_panggil" {
             dp_ambil_slot(slot_obj, DP_R_ARG)
+            jika deskriptor_kelas !=
+                    "Ljava/lang/Object;" {
+                dp_pancar(["check-cast", DP_R_ARG,
+                    deskriptor_kelas])
+            }
             tambah(regs, DP_R_ARG)
         }
         untuk reg dalam regs_arg {
@@ -388,6 +401,11 @@ fungsi dp_intrinsik(nama, argumen, slot, baris) {
         isi nama_op = dp_nama_ambil_field(nama, jenis_field)
         jika nama == "dex_field" {
             dp_ambil_slot(slot + 1, DP_R_TMP2)
+            jika deskriptor_kelas !=
+                    "Ljava/lang/Object;" {
+                dp_pancar(["check-cast", DP_R_TMP2,
+                    deskriptor_kelas])
+            }
             dp_pancar([nama_op,
                 dp_reg_hasil_field(jenis_field), DP_R_TMP2,
                 ref])
@@ -418,6 +436,11 @@ fungsi dp_intrinsik(nama, argumen, slot, baris) {
         isi nama_op = dp_nama_atur_field(nama, jenis_field)
         jika nama == "dex_atur_field" {
             dp_ambil_slot(slot + 1, DP_R_TMP2)
+            jika deskriptor_kelas !=
+                    "Ljava/lang/Object;" {
+                dp_pancar(["check-cast", DP_R_TMP2,
+                    deskriptor_kelas])
+            }
             dp_pancar([nama_op, reg_nilai, DP_R_TMP2, ref])
         } kalau tidak {
             dp_pancar([nama_op, reg_nilai, ref])
@@ -455,9 +478,16 @@ fungsi dp_intrinsik(nama, argumen, slot, baris) {
         kembali kosong
     }
     jika nama == "dex_larik_panjang" {
+        // array-length ditolak verifier bila register
+        // larik berjenis Object dari frame dan jenis
+        // lariknya tidak diketahui di sini; Array.getLength
+        // menerima Object dan sah untuk larik apa pun.
         dp_ekspresi(argumen[0], slot + 1)
         dp_ambil_slot(slot + 1, DP_R_TMP2)
-        dp_pancar(["array-length", DP_R_INT, DP_R_TMP2])
+        dp_invoke("invoke-static",
+            ["Ljava/lang/reflect/Array;", "getLength", "I",
+             ["Ljava/lang/Object;"]], [DP_R_TMP2])
+        dp_pancar(["move-result", DP_R_INT])
         dp_bungkus_int_slot("I", slot)
         kembali kosong
     }
@@ -468,6 +498,8 @@ fungsi dp_intrinsik(nama, argumen, slot, baris) {
             "jenis elemen", baris)
         dp_konversi_ke_reg(slot + 2, "I", DP_R_ARG + 4)
         dp_ambil_slot(slot + 1, DP_R_TMP2)
+        dp_pancar(["check-cast", DP_R_TMP2,
+            "[" + jenis_elemen])
         dp_pancar([dp_nama_ambil_larik(jenis_elemen),
             dp_reg_hasil_field(jenis_elemen), DP_R_TMP2,
             DP_R_ARG + 4])
@@ -484,6 +516,8 @@ fungsi dp_intrinsik(nama, argumen, slot, baris) {
         isi reg_nilai = dp_reg_hasil_field(jenis_elemen)
         dp_konversi_ke_reg(slot + 3, jenis_elemen, reg_nilai)
         dp_ambil_slot(slot + 1, DP_R_TMP2)
+        dp_pancar(["check-cast", DP_R_TMP2,
+            "[" + jenis_elemen])
         dp_pancar([dp_nama_atur_larik(jenis_elemen),
             reg_nilai, DP_R_TMP2, DP_R_ARG + 4])
         dp_konst_kosong_slot(slot)

@@ -291,3 +291,74 @@ ukuran_berkas folder memberi -1.
 Belum selesai sebelum Bos menguji uji-v0.7 di HP dan
 menyatakan beres. PLA Store resmi dan katalog tidak
 diubah dan tidak diganti sebelum itu.
+
+
+## Crash uji-v0.7 di HP dan perbaikan uji-v0.8 (26 Des 2026)
+
+Bos menguji uji-v0.7 di HP 26 Desember 2026 18.14 WIB:
+aplikasi crash saat mau dibuka, masuk lagi sama crash.
+Akar penyebabnya dibuktikan, bukan ditebak: backend DEX
+mengambil nilai Nusantara dari slot frame `Object[]`
+(register berjenis `Ljava/lang/Object;` menurut verifier)
+lalu langsung memakainya sebagai penerima/argumen
+`invoke-virtual`/`invoke-interface`, penerima field, dan
+larik jenis khusus tanpa `check-cast`. ART memverifikasi
+kelas Program saat MainActivity pertama menyentuhnya dan
+melempar VerifyError sebelum layar tampil; karena tidak
+ada penangkap, aplikasi crash setiap dibuka. Penafsir
+DEX JVM di komputer menjalankan nilai runtime lewat
+refleksi tanpa memeriksa jenis register, jadi bukti
+komputer tahap 3 tidak menangkapnya. Contoh persis:
+`jb_kunci` memanggil `ReentrantLock.lock()` pada register
+Object; jalur daftar/kamus cepat memanggil
+`ArrayList.add/size/get` dan `LinkedHashMap.size` pada
+register Object sesudah `instance-of` (verifier tidak
+menyempitkan jenis dari `instance-of`); SurfaceHolder,
+SharedPreferences dipanggil `invoke-virtual` padahal
+antarmuka; penangkap `coba` membaca `Lempar.nilai` dari
+register Exception tanpa cast.
+
+Perbaikan uji-v0.8, tampilan/label/urutan sama persis:
+
+- Backend (`penyusun-dex/dex-program-intrinsik.nus`,
+  `dex-program-ekspresi.nus`, `dex-program-kode.nus`):
+  `check-cast` ke jenis pemilik sebelum penerima
+  dex_panggil/field/atur-field, ke jenis parameter
+  referensi pada argumen, ke jenis larik pada
+  ambil/atur larik, penerima ArrayList/LinkedHashMap
+  pada semua jalur cepat, dan penerima Lempar pada
+  penangkap coba. Panjang larik memakai
+  `Array.getLength(Object)` supaya larik primitif tetap
+  sah. Antarmuka Java ditambah SurfaceHolder dan
+  SharedPreferences (`invoke-interface`);
+  PackageInstaller.Session adalah kelas, tetap
+  `invoke-virtual`.
+- Penjaga SDK ditambah untuk `setRequireUserAction`
+  (31) dan `setPackageSource` (33) di jembatan.
+- Pintu masuk kelas Android (`jembatan-dex/
+  kelas-android.nus`) menangkap Throwable: onCreate
+  menampilkan "PlaUjiToko gagal dibuka. Sebab: ..."
+  sebagai TextView terbaca TalkBack, pintu lain kembali
+  diam, onBackPressed meneruskan ke bawaan. Tampilan
+  normal tidak berubah.
+- Pemeriksa verifier baru `uji-dex-program/
+  verifikasi-dex.py`: analisis aliran jenis semua metode
+  (penerima/argumen invoke, field, larik, cabang,
+  gabungan register, wide, penangkap) dengan hierarki
+  android.jar. DEX uji-v0.7: 3.135 kesalahan dari 367
+  metode. DEX uji-v0.8: 0 kesalahan dari 367 metode.
+  Ini pemeriksa setara verifier di komputer, bukan ART
+  sungguhan dan bukan bukti HP.
+- DEX uji-v0.8 1.063.876 byte, 16 kelas, 367 metode;
+  APK 1.086.950 byte (sha256 1da294ef...), versionCode 8,
+  versionName 0.8-uji, tanpa `.so`/`lib/`, bytecode toko
+  identik uji-v0.7 (sha256 923e71c2...), tepat 7 izin,
+  MainActivity exported, PenerimaAksi tidak, tanda
+  tangan v1+v2 sah sidik jari kunci PLA resmi 3CF4FF...,
+  zipalign lulus, pemindaian string bersih
+  kamera/mikrofon/sensor/Bluetooth/equalizer/
+  loadLibrary/native.
+
+Belum selesai sebelum Bos membuka uji-v0.8 di HP dan
+menyatakan beres. PLA Store resmi dan katalog tidak
+diubah.

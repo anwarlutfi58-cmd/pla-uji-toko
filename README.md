@@ -20,8 +20,8 @@ berkas-berkas pendek per bagian di folder `toko/`
 sama persis uji-v0.2.
 
 APK uji ada di artefak build terbaru (menu Unduh APK
-terbaru), Release prerelease `uji-v0.7`, dan berkas
-`PlaUjiToko-uji-v0.7.apk` di repo ini. PLA Store resmi
+terbaru), Release prerelease `uji-v0.8`, dan berkas
+`PlaUjiToko-uji-v0.8.apk` di repo ini. PLA Store resmi
 tidak berubah sebelum hasil uji di HP dinyatakan beres.
 
 Uji-v0.4 dibangun memakai penyusun Bahasa Nusantara
@@ -55,3 +55,25 @@ Dibangun `bangun-dex-apk.py` lalu
 Bukti dan sisa risiko HP ada di
 `LAPORAN-RUNTIME-NUSANTARA.md`. Belum selesai sebelum
 diuji di HP dan dinyatakan beres.
+
+Uji-v0.7 crash saat dibuka di HP (diuji Bos 26 Desember
+2026 18.14 WIB): backend DEX memakai nilai dari slot
+`Object[]` sebagai penerima/argumen jenis khusus tanpa
+`check-cast`, sehingga verifier ART menolak kelas
+Program (VerifyError) sebelum layar tampil; penafsir
+DEX JVM di komputer tidak memeriksa jenis register
+sehingga bukti komputer lolos. Uji-v0.8 memperbaiki
+backend: `check-cast` sebelum penerima/argumen/field/
+larik jenis khusus, `invoke-interface` untuk
+SurfaceHolder dan SharedPreferences, penjaga SDK untuk
+setRequireUserAction/setPackageSource, dan pintu masuk
+Android menangkap Throwable lalu menampilkan sebabnya
+sebagai teks terbaca TalkBack bila gagal dibuka
+(tampilan normal tidak berubah). DEX 1.063.876 byte,
+APK 1.086.950 byte, bytecode toko dan tampilan sama,
+izin tetap 7, tanda tangan v1+v2 kunci PLA resmi.
+Pemeriksa verifier `uji-dex-program/verifikasi-dex.py`
+atas DEX uji-v0.7 menemukan 3.135 kesalahan jenis;
+atas DEX uji-v0.8 bersih 0 kesalahan dari 367 metode.
+Belum selesai sebelum Bos membuka uji-v0.8 di HP dan
+menyatakan beres.

@@ -251,12 +251,12 @@ fungsi mentah_pasang_sesi(jalur, paket, nama, aksi,
         isi params = dex_baru(
             "Landroid/content/pm/PackageInstaller$SessionParams;",
             ["I"], 1)
-        jika aksi >= 0 {
+        jika aksi >= 0 dan jb_sdk() >= 31 {
             dex_panggil(params,
                 "Landroid/content/pm/PackageInstaller$SessionParams;",
                 "setRequireUserAction", "V", ["I"], aksi)
         }
-        jika sumber >= 0 {
+        jika sumber >= 0 dan jb_sdk() >= 33 {
             dex_panggil(params,
                 "Landroid/content/pm/PackageInstaller$SessionParams;",
                 "setPackageSource", "V", ["I"], sumber)
