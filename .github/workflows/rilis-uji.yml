@@ -10,14 +10,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Ambil APK uji dari repo
-        run: curl -fsSL -o PlaUjiToko-uji-v0.3.apk https://raw.githubusercontent.com/anwarlutfi58-cmd/pla-uji-toko/main/PlaUjiToko-uji-v0.3.apk
+        run: curl -fsSL -o PlaUjiToko-uji-v0.4.apk https://raw.githubusercontent.com/anwarlutfi58-cmd/pla-uji-toko/main/PlaUjiToko-uji-v0.4.apk
       - name: Periksa hash APK uji
-        run: echo "38aa768aa4ab984b21c54cf4ff8dbae781b3538048f2cdb9d99d9d51eab38512  PlaUjiToko-uji-v0.3.apk" | sha256sum -c -
+        run: echo "6b3775e35035597c090cc94f544ead11a53e15d1e6220148c100e6bd67d764e3  PlaUjiToko-uji-v0.4.apk" | sha256sum -c -
       - name: Unggah artefak APK
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: PlaUjiToko
-          path: PlaUjiToko-uji-v0.3.apk
+          path: PlaUjiToko-uji-v0.4.apk
           if-no-files-found: error
           retention-days: 90
       - name: Unggah ke Release prerelease
@@ -25,5 +25,5 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: anwarlutfi58-cmd/pla-uji-toko
         run: |
-          gh release view uji-v0.3 >/dev/null 2>&1 || gh release create uji-v0.3 --prerelease --title "PlaUjiToko uji v0.3 (Bahasa Nusantara jalur pertama)" --notes "Katalog tersimpan langsung tampil sesudah latar dihapus tanpa Segarkan dulu. Program dipisah berkas-berkas pendek per bagian, tampilan sama persis uji-v0.2. Aplikasi uji terpisah, bukan PLA Store resmi."
-          gh release upload uji-v0.3 PlaUjiToko-uji-v0.3.apk --clobber
+          gh release view uji-v0.4 >/dev/null 2>&1 || gh release create uji-v0.4 --prerelease --title "PlaUjiToko uji v0.4 (penyusun Bahasa Nusantara sendiri)" --notes "Dibangun memakai penyusun Bahasa Nusantara sendiri (folder penyusun/), bytecode identik dengan penyusun Python, tampilan sama persis. Katalog tersimpan langsung tampil sesudah latar dihapus. Aplikasi uji terpisah, bukan PLA Store resmi."
+          gh release upload uji-v0.4 PlaUjiToko-uji-v0.4.apk --clobber

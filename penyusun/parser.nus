@@ -1,0 +1,505 @@
+// Bagian: parser. Meniru _Parser penyusun Python persis,
+// termasuk urutan dan bentuk pohon sintaksnya. Pohon adalah
+// daftar dengan unsur pertama jenis simpul, misalnya
+// ["bin", "+", kiri, kanan, baris] atau
+// ["fungsi", nama, parameter, badan, baris].
+
+isi token_daftar = []
+isi token_pos = 0
+
+fungsi lihat_token() {
+    // token_pos tidak pernah melewati token akhir karena
+    // maju_token berhenti di token terakhir.
+    kembali token_daftar[token_pos]
+}
+
+fungsi maju_token() {
+    isi tok = token_daftar[token_pos]
+    jika token_pos < panjang(token_daftar) - 1 {
+        token_pos = token_pos + 1
+    }
+    kembali tok
+}
+
+fungsi jelaskan_token() {
+    isi tok = lihat_token()
+    jika tok[0] == "akhir" {
+        kembali "akhir berkas"
+    }
+    kembali "'" + teks(tok[1]) + "'"
+}
+
+fungsi galat_urai(pesan) {
+    galat_baris(pesan, lihat_token()[2])
+}
+
+fungsi di_simbol(simbol) {
+    isi tok = lihat_token()
+    kembali tok[0] == "simbol" dan tok[1] == simbol
+}
+
+fungsi di_kata(kata) {
+    isi tok = lihat_token()
+    kembali tok[0] == "nama" dan tok[1] == kata
+}
+
+fungsi harapkan_simbol(simbol) {
+    jika bukan di_simbol(simbol) {
+        galat_urai("diharapkan '" + simbol + "', ditemukan " +
+            jelaskan_token())
+    }
+    kembali maju_token()
+}
+
+fungsi harapkan_kata(kata) {
+    jika bukan di_kata(kata) {
+        galat_urai("diharapkan '" + kata + "', ditemukan " +
+            jelaskan_token())
+    }
+    kembali maju_token()
+}
+
+fungsi harapkan_nama(keterangan) {
+    isi tok = lihat_token()
+    jika tok[0] != "nama" atau ada(KATA_KUNCI, tok[1]) {
+        galat_urai("diharapkan " + keterangan + ", ditemukan " +
+            jelaskan_token())
+    }
+    kembali maju_token()
+}
+
+fungsi lewati_titik_koma() {
+    selama di_simbol(";") {
+        maju_token()
+    }
+}
+
+fungsi urai_program(token) {
+    token_daftar = token
+    token_pos = 0
+    isi butir = []
+    lewati_titik_koma()
+    selama lihat_token()[0] != "akhir" {
+        jika di_kata("fungsi") {
+            tambah(butir, urai_fungsi(benar))
+        } kalau tidak jika di_kata("kelas") {
+            tambah(butir, urai_kelas())
+        } kalau tidak {
+            tambah(butir, urai_pernyataan())
+        }
+        lewati_titik_koma()
+    }
+    kembali butir
+}
+
+fungsi urai_parameter() {
+    harapkan_simbol("(")
+    isi parameter = []
+    jika bukan di_simbol(")") {
+        isi jalan = benar
+        selama jalan {
+            tambah(parameter, harapkan_nama("nama parameter")[1])
+            jika di_simbol(",") {
+                maju_token()
+            } kalau tidak {
+                jalan = salah
+            }
+        }
+    }
+    harapkan_simbol(")")
+    kembali parameter
+}
+
+fungsi urai_fungsi(nama_wajib) {
+    isi tok = harapkan_kata("fungsi")
+    isi nama = kosong
+    jika nama_wajib {
+        nama = harapkan_nama("nama fungsi")[1]
+    } kalau tidak jika lihat_token()[0] == "nama" dan
+            bukan ada(KATA_KUNCI, lihat_token()[1]) {
+        nama = maju_token()[1]
+    }
+    isi parameter = urai_parameter()
+    isi badan = urai_blok()
+    kembali ["fungsi", nama, parameter, badan, tok[2]]
+}
+
+fungsi urai_kelas() {
+    isi tok = harapkan_kata("kelas")
+    isi nama = harapkan_nama("nama kelas")[1]
+    isi induk = kosong
+    jika di_kata("turunan") {
+        maju_token()
+        jika di_kata("dari") {
+            maju_token()
+        }
+        induk = harapkan_nama("nama kelas induk")[1]
+    }
+    harapkan_simbol("{")
+    isi anggota = []
+    lewati_titik_koma()
+    selama bukan di_simbol("}") {
+        jika lihat_token()[0] == "akhir" {
+            galat_urai("kelas tidak ditutup dengan '}'")
+        }
+        jika di_kata("isi") {
+            tambah(anggota, urai_pernyataan())
+        } kalau tidak jika di_kata("fungsi") {
+            tambah(anggota, urai_fungsi(benar))
+        } kalau tidak {
+            galat_urai("di dalam kelas hanya boleh 'isi' bidang " +
+                "atau 'fungsi' metode")
+        }
+        lewati_titik_koma()
+    }
+    harapkan_simbol("}")
+    kembali ["kelas", nama, induk, anggota, tok[2]]
+}
+
+fungsi urai_blok() {
+    harapkan_simbol("{")
+    isi pernyataan = []
+    lewati_titik_koma()
+    selama bukan di_simbol("}") {
+        jika lihat_token()[0] == "akhir" {
+            galat_urai("blok tidak ditutup dengan '}'")
+        }
+        tambah(pernyataan, urai_pernyataan())
+        lewati_titik_koma()
+    }
+    harapkan_simbol("}")
+    kembali pernyataan
+}
+
+fungsi urai_pernyataan() {
+    jika di_kata("fungsi") {
+        kembali urai_fungsi(benar)
+    }
+    jika di_kata("kelas") {
+        kembali urai_kelas()
+    }
+    jika di_kata("isi") {
+        isi tok = maju_token()
+        isi nama = harapkan_nama("nama variabel")[1]
+        isi nilai = kosong
+        jika di_simbol("=") {
+            maju_token()
+            nilai = urai_ekspresi()
+        }
+        kembali ["isi", nama, nilai, tok[2]]
+    }
+    jika di_kata("jika") {
+        kembali urai_jika()
+    }
+    jika di_kata("selama") {
+        isi tok = maju_token()
+        isi syarat = urai_ekspresi()
+        isi badan = urai_blok()
+        kembali ["selama", syarat, badan, tok[2]]
+    }
+    jika di_kata("untuk") {
+        isi tok = maju_token()
+        isi variabel = harapkan_nama("nama variabel perulangan")[1]
+        harapkan_kata("dalam")
+        isi teriterasi = urai_ekspresi()
+        isi badan = urai_blok()
+        kembali ["untuk", variabel, teriterasi, badan, tok[2]]
+    }
+    jika di_kata("coba") {
+        isi tok = maju_token()
+        isi badan_coba = urai_blok()
+        harapkan_kata("tangkap")
+        isi variabel = harapkan_nama("nama variabel tangkap")[1]
+        isi badan_tangkap = urai_blok()
+        kembali ["coba", badan_coba, variabel, badan_tangkap, tok[2]]
+    }
+    jika di_kata("lempar") {
+        isi tok = maju_token()
+        kembali ["lempar", urai_ekspresi(), tok[2]]
+    }
+    jika di_kata("kembali") {
+        isi tok = maju_token()
+        isi nilai = kosong
+        isi berikut = lihat_token()
+        // Nilai kembali hanya diambil bila sebaris dan bukan '}'/';'.
+        jika berikut[2] == tok[2] dan berikut[0] != "akhir" dan
+                bukan (berikut[0] == "simbol" dan
+                    (berikut[1] == "}" atau berikut[1] == ";")) {
+            nilai = urai_ekspresi()
+        }
+        kembali ["kembali", nilai, tok[2]]
+    }
+    jika di_simbol("{") {
+        isi baris = lihat_token()[2]
+        kembali ["blok", urai_blok(), baris]
+    }
+    // Pernyataan ekspresi atau penugasan.
+    isi ekspresi = urai_ekspresi()
+    jika di_simbol("=") {
+        isi sama_dengan = maju_token()
+        jika ekspresi[0] != "var" dan ekspresi[0] != "indeks" dan
+                ekspresi[0] != "titik" {
+            galat_baris("sisi kiri penugasan harus variabel, indeks, " +
+                "atau bidang objek (objek.bidang)", sama_dengan[2])
+        }
+        isi nilai = urai_ekspresi()
+        kembali ["tugas", ekspresi, nilai, sama_dengan[2]]
+    }
+    kembali ["ekspr", ekspresi, ekspresi[panjang(ekspresi) - 1]]
+}
+
+fungsi urai_jika() {
+    isi tok = harapkan_kata("jika")
+    isi syarat = urai_ekspresi()
+    isi badan = urai_blok()
+    isi selain = kosong
+    jika di_kata("kalau") {
+        maju_token()
+        harapkan_kata("tidak")
+        jika di_kata("jika") {
+            selain = [urai_jika()]
+        } kalau tidak {
+            selain = urai_blok()
+        }
+    }
+    kembali ["jika", syarat, badan, selain, tok[2]]
+}
+
+fungsi urai_ekspresi() {
+    kembali urai_atau()
+}
+
+fungsi urai_atau() {
+    isi kiri = urai_dan()
+    selama di_kata("atau") {
+        isi tok = maju_token()
+        kiri = ["atau", kiri, urai_dan(), tok[2]]
+    }
+    kembali kiri
+}
+
+fungsi urai_dan() {
+    isi kiri = urai_kesamaan()
+    selama di_kata("dan") {
+        isi tok = maju_token()
+        kiri = ["dan", kiri, urai_kesamaan(), tok[2]]
+    }
+    kembali kiri
+}
+
+fungsi urai_kesamaan() {
+    isi kiri = urai_banding()
+    selama lihat_token()[0] == "simbol" dan
+            (lihat_token()[1] == "==" atau lihat_token()[1] == "!=") {
+        isi tok = maju_token()
+        kiri = ["bin", tok[1], kiri, urai_banding(), tok[2]]
+    }
+    kembali kiri
+}
+
+fungsi urai_banding() {
+    isi kiri = urai_tambah_kurang()
+    selama lihat_token()[0] == "simbol" dan
+            (lihat_token()[1] == "<" atau lihat_token()[1] == "<=" atau
+                lihat_token()[1] == ">" atau lihat_token()[1] == ">=") {
+        isi tok = maju_token()
+        kiri = ["bin", tok[1], kiri, urai_tambah_kurang(), tok[2]]
+    }
+    kembali kiri
+}
+
+fungsi urai_tambah_kurang() {
+    isi kiri = urai_kali_bagi()
+    selama lihat_token()[0] == "simbol" dan
+            (lihat_token()[1] == "+" atau lihat_token()[1] == "-") {
+        isi tok = maju_token()
+        kiri = ["bin", tok[1], kiri, urai_kali_bagi(), tok[2]]
+    }
+    kembali kiri
+}
+
+fungsi urai_kali_bagi() {
+    isi kiri = urai_uner()
+    selama lihat_token()[0] == "simbol" dan
+            (lihat_token()[1] == "*" atau lihat_token()[1] == "/" atau
+                lihat_token()[1] == "%") {
+        isi tok = maju_token()
+        kiri = ["bin", tok[1], kiri, urai_uner(), tok[2]]
+    }
+    kembali kiri
+}
+
+fungsi urai_uner() {
+    jika di_kata("bukan") {
+        isi tok = maju_token()
+        kembali ["bukan", urai_uner(), tok[2]]
+    }
+    jika di_simbol("-") {
+        isi tok = maju_token()
+        kembali ["neg", urai_uner(), tok[2]]
+    }
+    jika di_simbol("+") {
+        maju_token()
+        kembali urai_uner()
+    }
+    jika di_kata("baru") {
+        // baru Nama(...) sama dengan Nama(...)
+        maju_token()
+        kembali urai_uner()
+    }
+    kembali urai_pasca()
+}
+
+fungsi urai_argumen() {
+    harapkan_simbol("(")
+    isi argumen = []
+    jika bukan di_simbol(")") {
+        isi jalan = benar
+        selama jalan {
+            tambah(argumen, urai_ekspresi())
+            jika di_simbol(",") {
+                maju_token()
+            } kalau tidak {
+                jalan = salah
+            }
+        }
+    }
+    harapkan_simbol(")")
+    kembali argumen
+}
+
+fungsi urai_pasca() {
+    isi ekspresi = urai_dasar()
+    isi jalan = benar
+    selama jalan {
+        jika di_simbol("[") {
+            isi tok = maju_token()
+            isi indeks = urai_ekspresi()
+            harapkan_simbol("]")
+            ekspresi = ["indeks", ekspresi, indeks, tok[2]]
+        } kalau tidak jika di_simbol(".") {
+            isi tok = maju_token()
+            isi bidang = lihat_token()
+            jika bidang[0] != "nama" {
+                galat_urai("diharapkan nama bidang sesudah '.'")
+            }
+            maju_token()
+            ekspresi = ["titik", ekspresi, bidang[1], tok[2]]
+        } kalau tidak jika di_simbol("(") {
+            isi baris = lihat_token()[2]
+            isi argumen = urai_argumen()
+            ekspresi = ["panggil_nilai", ekspresi, argumen, baris]
+        } kalau tidak {
+            jalan = salah
+        }
+    }
+    kembali ekspresi
+}
+
+fungsi urai_dasar() {
+    isi tok = lihat_token()
+    jika tok[0] == "angka" {
+        maju_token()
+        kembali ["angka", tok[1], tok[2]]
+    }
+    jika tok[0] == "teks" {
+        maju_token()
+        kembali ["teks", tok[1], tok[2]]
+    }
+    jika tok[0] == "nama" {
+        isi kata = tok[1]
+        jika kata == "benar" {
+            maju_token()
+            kembali ["benar", tok[2]]
+        }
+        jika kata == "salah" {
+            maju_token()
+            kembali ["salah", tok[2]]
+        }
+        jika kata == "kosong" {
+            maju_token()
+            kembali ["kosong", tok[2]]
+        }
+        jika kata == "ini" {
+            maju_token()
+            kembali ["var", "ini", tok[2]]
+        }
+        jika kata == "fungsi" {
+            kembali urai_fungsi(salah)
+        }
+        jika ada(KATA_KUNCI, kata) {
+            galat_urai("kata kunci '" + kata +
+                "' tidak boleh dipakai di sini")
+        }
+        maju_token()
+        jika di_simbol("(") {
+            isi argumen = urai_argumen()
+            kembali ["panggil", kata, argumen, tok[2]]
+        }
+        kembali ["var", kata, tok[2]]
+    }
+    jika di_simbol("(") {
+        maju_token()
+        isi ekspresi = urai_ekspresi()
+        harapkan_simbol(")")
+        kembali ekspresi
+    }
+    jika di_simbol("[") {
+        isi baris = tok[2]
+        maju_token()
+        isi butir = []
+        jika bukan di_simbol("]") {
+            isi jalan = benar
+            selama jalan {
+                tambah(butir, urai_ekspresi())
+                jika di_simbol(",") {
+                    maju_token()
+                    jika di_simbol("]") {
+                        jalan = salah
+                    }
+                } kalau tidak {
+                    jalan = salah
+                }
+            }
+        }
+        harapkan_simbol("]")
+        kembali ["daftar", butir, baris]
+    }
+    jika di_simbol("{") {
+        // Kamus: {"nama": nilai, kunci: nilai}
+        isi baris = tok[2]
+        maju_token()
+        isi pasangan = []
+        jika bukan di_simbol("}") {
+            isi jalan = benar
+            selama jalan {
+                isi ktok = lihat_token()
+                isi kunci_kamus = kosong
+                jika ktok[0] == "teks" {
+                    maju_token()
+                    kunci_kamus = ktok[1]
+                } kalau tidak jika ktok[0] == "nama" dan
+                        bukan ada(KATA_KUNCI, ktok[1]) {
+                    maju_token()
+                    kunci_kamus = ktok[1]
+                } kalau tidak {
+                    galat_urai("kunci kamus harus teks atau nama")
+                }
+                harapkan_simbol(":")
+                tambah(pasangan, [kunci_kamus, urai_ekspresi()])
+                jika di_simbol(",") {
+                    maju_token()
+                    jika di_simbol("}") {
+                        jalan = salah
+                    }
+                } kalau tidak {
+                    jalan = salah
+                }
+            }
+        }
+        harapkan_simbol("}")
+        kembali ["kamus", pasangan, baris]
+    }
+    galat_urai("diharapkan ekspresi, ditemukan " + jelaskan_token())
+    kembali kosong
+}

@@ -1,0 +1,233 @@
+// Bagian: penulisan bytecode .nbc. Format persis penyusun
+// Python: "NUS1", konstanta berjenis, definisi fungsi, lalu
+// instruksi opcode 1 byte + operand int32 little-endian.
+// Angka konstanta ditulis IEEE754 double little-endian dengan
+// pengkode buatan sendiri. Byte keluaran dibangun sebagai
+// daftar angka 0..255, dikode base64 sendiri, lalu ditulis
+// mentah lewat tulis_berkas(jalur, dekode64(base64)).
+
+fungsi hex_dari_byte(daftar_byte) {
+    isi bagian = []
+    untuk b dalam daftar_byte {
+        isi tinggi = lantai(b / 16)
+        isi rendah = b - tinggi * 16
+        tambah(bagian, potong_teks(ABJAD_HEX, tinggi, tinggi + 1))
+        tambah(bagian, potong_teks(ABJAD_HEX, rendah, rendah + 1))
+    }
+    kembali gabung_teks(bagian, "")
+}
+
+// Empat byte little-endian dari bilangan bulat 32-bit
+// (bertanda maupun tidak; nilai negatif digeser 2^32).
+fungsi byte_u32(nilai) {
+    isi v = nilai
+    jika v < 0 {
+        v = v + 4294967296
+    }
+    isi hasil = []
+    isi i = 0
+    selama i < 4 {
+        isi b = v % 256
+        tambah(hasil, b)
+        v = lantai(v / 256)
+        i = i + 1
+    }
+    kembali hasil
+}
+
+fungsi tambah_u32(daftar_byte, nilai) {
+    isi v = nilai
+    jika v < 0 {
+        v = v + 4294967296
+    }
+    isi i = 0
+    selama i < 4 {
+        tambah(daftar_byte, v % 256)
+        v = lantai(v / 256)
+        i = i + 1
+    }
+    kembali kosong
+}
+
+fungsi tambah_byte(daftar_byte, tambahan) {
+    untuk b dalam tambahan {
+        tambah(daftar_byte, b)
+    }
+    kembali kosong
+}
+
+fungsi tambah_teks_byte(daftar_byte, s) {
+    tambah_u32(daftar_byte, panjang(s))
+    isi i = 0
+    selama i < panjang(s) {
+        tambah(daftar_byte, PETA_BYTE[potong_teks(s, i, i + 1)])
+        i = i + 1
+    }
+    kembali kosong
+}
+
+// Delapan byte IEEE754 double little-endian dari nilai angka,
+// dihitung dengan aritmetika Nusantara sendiri. Semua langkah
+// penskalaan dengan pangkat dua bersifat tepat (exact), jadi
+// bit mantisa yang diambil sama persis dengan struct Python.
+fungsi byte_double(nilai) {
+    jika nilai != nilai {
+        // NaN tidak muncul dari literal; pola baku saja.
+        kembali [0, 0, 0, 0, 0, 0, 248, 127]
+    }
+    isi tanda = 0
+    isi v = nilai
+    jika v < 0 {
+        tanda = 1
+        v = -v
+    }
+    jika v == 0 {
+        kembali [0, 0, 0, 0, 0, 0, 0, tanda * 128]
+    }
+    jika v * 2 == v {
+        // Tak hingga (literal raksasa): eksponen 2047, mantisa 0.
+        kembali [0, 0, 0, 0, 0, 0, 240, 127 + tanda * 128]
+    }
+    // Normalkan v menjadi m dalam [1, 2) dengan eksponen e.
+    isi m = v
+    isi e = 0
+    selama m >= 4294967296 {
+        m = m / 4294967296
+        e = e + 32
+    }
+    selama m >= 2 {
+        m = m / 2
+        e = e + 1
+    }
+    selama m < 0.00000000023283064365386963 {
+        m = m * 4294967296
+        e = e - 32
+    }
+    selama m < 1 {
+        m = m * 2
+        e = e - 1
+    }
+    isi bidang_eksponen = 0
+    isi mantisa = 0
+    jika e < -1022 {
+        // Subnormal: mantisa = v * 2^1074, bilangan bulat tepat.
+        isi skala = v
+        isi i = 0
+        selama i < 1074 {
+            skala = skala * 2
+            i = i + 1
+        }
+        mantisa = skala
+        bidang_eksponen = 0
+    } kalau tidak {
+        bidang_eksponen = e + 1023
+        // m - 1 tepat dan hasil kali 2^52 bilangan bulat tepat.
+        mantisa = (m - 1) * 4503599627370496
+    }
+    isi tinggi_mantisa = lantai(mantisa / 4294967296)
+    isi rendah_mantisa = mantisa - tinggi_mantisa * 4294967296
+    isi tinggi = tanda * 2147483648 + bidang_eksponen * 1048576 +
+        tinggi_mantisa
+    isi hasil = byte_u32(rendah_mantisa)
+    tambah_byte(hasil, byte_u32(tinggi))
+    kembali hasil
+}
+
+fungsi buat_bytecode(konstanta_semua, defs_semua, pintu_masuk, kode) {
+    isi keluar = []
+    // "NUS1"
+    tambah(keluar, 78)
+    tambah(keluar, 85)
+    tambah(keluar, 83)
+    tambah(keluar, 49)
+    tambah_u32(keluar, panjang(konstanta_semua))
+    untuk k dalam konstanta_semua {
+        jika k[0] == "kosong" {
+            tambah(keluar, 3)
+        } kalau tidak jika k[0] == "bool" {
+            tambah(keluar, 2)
+            jika k[1] {
+                tambah(keluar, 1)
+            } kalau tidak {
+                tambah(keluar, 0)
+            }
+        } kalau tidak jika k[0] == "angka" {
+            tambah(keluar, 0)
+            tambah_byte(keluar, byte_double(k[1]))
+        } kalau tidak {
+            tambah(keluar, 1)
+            tambah_teks_byte(keluar, k[1])
+        }
+    }
+    tambah_u32(keluar, panjang(defs_semua))
+    isi i = 0
+    selama i < panjang(defs_semua) {
+        isi d = defs_semua[i]
+        tambah_teks_byte(keluar, d.nama)
+        tambah_u32(keluar, panjang(d.parameter))
+        untuk parameter_satu dalam d.parameter {
+            tambah_teks_byte(keluar, parameter_satu)
+        }
+        tambah_u32(keluar, pintu_masuk[i])
+        i = i + 1
+    }
+    tambah_u32(keluar, panjang(kode))
+    untuk instruksi dalam kode {
+        tambah(keluar, instruksi[0])
+        tambah_u32(keluar, instruksi[1])
+    }
+    kembali keluar
+}
+
+// Kode base64 dari daftar byte, dibangun per potongan agar
+// penggabungan teks tidak kuadratik.
+fungsi kode64_dari_byte(daftar_byte) {
+    isi potongan = []
+    isi huruf = []
+    isi n = panjang(daftar_byte)
+    isi i = 0
+    selama i < n {
+        isi b0 = daftar_byte[i]
+        isi b1 = 0
+        isi b2 = 0
+        isi sisa = n - i
+        jika sisa > 1 {
+            b1 = daftar_byte[i + 1]
+        }
+        jika sisa > 2 {
+            b2 = daftar_byte[i + 2]
+        }
+        isi v = b0 * 65536 + b1 * 256 + b2
+        isi s0 = lantai(v / 262144)
+        isi s1 = lantai(v / 4096) % 64
+        isi s2 = lantai(v / 64) % 64
+        isi s3 = v % 64
+        tambah(huruf, DAFTAR64[s0])
+        tambah(huruf, DAFTAR64[s1])
+        jika sisa > 1 {
+            tambah(huruf, DAFTAR64[s2])
+        } kalau tidak {
+            tambah(huruf, "=")
+        }
+        jika sisa > 2 {
+            tambah(huruf, DAFTAR64[s3])
+        } kalau tidak {
+            tambah(huruf, "=")
+        }
+        i = i + 3
+        jika panjang(huruf) >= 4096 {
+            tambah(potongan, gabung_teks(huruf, ""))
+            huruf = []
+        }
+    }
+    tambah(potongan, gabung_teks(huruf, ""))
+    kembali gabung_teks(potongan, "")
+}
+
+fungsi tulis_bytecode(jalur, daftar_byte) {
+    isi isi_mentah = dekode64(kode64_dari_byte(daftar_byte))
+    jika bukan tulis_berkas(jalur, isi_mentah) {
+        lempar "tidak dapat menulis berkas keluaran '" + jalur + "'"
+    }
+    kembali kosong
+}

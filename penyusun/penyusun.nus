@@ -1,0 +1,60 @@
+// Penyusun (kompiler) Bahasa Nusantara jalur pertama, ditulis
+// dalam Bahasa Nusantara sendiri, menggantikan penyusun Python.
+//
+// Antarmuka: utama() membaca berkas "penyusun-masuk.txt" di
+// folder kerja berisi 3 baris:
+//   baris 1: jalur berkas sumber .nus
+//   baris 2: jalur berkas keluaran .nbc
+//   baris 3: folder basis modul (folder berkas sumber, mutlak
+//            agar sama persis dengan penyusun Python)
+// Kesalahan dicetak sebagai pesan Bahasa Indonesia yang jelas
+// lalu dilempar agar proses berhenti dengan galat.
+//
+// Benih awal yang jujur: berkas ini pertama kali dikompilasi
+// sekali memakai penyusun Python, lalu bytecode-nya dijalankan
+// di VM C. Sesudah itu penyusun ini dapat mengompilasi dirinya
+// sendiri dan hasilnya identik byte demi byte (bootstrap).
+
+masukkan "teks-bantu.nus"
+masukkan "lexer.nus"
+masukkan "parser.nus"
+masukkan "tulis-bytecode.nus"
+masukkan "kompiler.nus"
+masukkan "modul.nus"
+
+fungsi jalankan_penyusun() {
+    jika bukan ada_berkas("penyusun-masuk.txt") {
+        lempar "berkas penyusun-masuk.txt tidak ditemukan di " +
+            "folder kerja; isinya 3 baris: jalur sumber, " +
+            "jalur keluaran .nbc, folder basis modul"
+    }
+    isi daftar_baris = pisah_baris(baca_berkas("penyusun-masuk.txt"))
+    jika panjang(daftar_baris) < 3 {
+        lempar "penyusun-masuk.txt harus berisi 3 baris: jalur " +
+            "sumber, jalur keluaran .nbc, folder basis modul"
+    }
+    isi jalur_sumber = daftar_baris[0]
+    isi jalur_keluaran = daftar_baris[1]
+    isi folder_basis = daftar_baris[2]
+    jika bukan ada_berkas(jalur_sumber) {
+        lempar "berkas sumber '" + jalur_sumber + "' tidak ditemukan"
+    }
+    isi sumber = baca_berkas(jalur_sumber)
+    isi daftar_byte = susun_sumber(sumber, folder_basis, jalur_sumber)
+    tulis_bytecode(jalur_keluaran, daftar_byte)
+    cetak("Penyusun Nusantara selesai: " + jalur_keluaran + " (" +
+        teks(panjang(daftar_byte)) + " byte)")
+    kembali kosong
+}
+
+fungsi utama() {
+    siapkan_peta_byte()
+    coba {
+        jalankan_penyusun()
+    } tangkap galat {
+        isi pesan = format_galat(galat)
+        cetak("Galat penyusun: " + pesan)
+        lempar pesan
+    }
+    kembali kosong
+}

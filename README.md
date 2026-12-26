@@ -12,7 +12,7 @@ unduhan persen + Batal + lanjut sesudah putus, notifikasi
 pembaruan sekali saja hilang 10 menit, pemeriksaan latar
 tiap 12 jam, izin minimal, tanda tangan kunci PLA resmi.
 
-Uji-v0.3: katalog yang berhasil diambil tersimpan dan
+Uji-v0.4: katalog yang berhasil diambil tersimpan dan
 langsung tampil penuh saat aplikasi dibuka lagi sesudah
 latar dihapus, tanpa harus Segarkan dulu. Program dipisah
 berkas-berkas pendek per bagian di folder `toko/`
@@ -20,6 +20,10 @@ berkas-berkas pendek per bagian di folder `toko/`
 sama persis uji-v0.2.
 
 APK uji ada di artefak build terbaru (menu Unduh APK
-terbaru), Release prerelease `uji-v0.3`, dan berkas
-`PlaUjiToko-uji-v0.3.apk` di repo ini. PLA Store resmi
+terbaru), Release prerelease `uji-v0.4`, dan berkas
+`PlaUjiToko-uji-v0.4.apk` di repo ini. PLA Store resmi
 tidak berubah sebelum hasil uji di HP dinyatakan beres.
+
+Uji-v0.4 dibangun memakai penyusun Bahasa Nusantara
+sendiri (folder `penyusun/`), bukan penyusun Python:
+bytecode-nya identik byte demi byte, tampilan sama.

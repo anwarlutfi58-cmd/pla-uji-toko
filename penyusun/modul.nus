@@ -1,0 +1,143 @@
+// Bagian: penggabungan modul masukkan "..." beserta peta
+// baris, meniru gabung_modul_peta penyusun Python. Setiap
+// berkas modul disisipkan tepat di baris masukkan, relatif
+// terhadap folder berkas yang memasukkan. Modul boleh
+// memasukkan modul lain; lingkaran dan berkas hilang adalah
+// kesalahan berbahasa Indonesia, bukan diam.
+
+isi peta_baris = []
+
+// Cocokkan baris masukkan persis pola Python:
+// ^\s*masukkan\s+"([^"]+)"\s*$
+// Mengembalikan nama modul, atau kosong bila bukan baris itu.
+fungsi cocok_masukkan(baris_teks) {
+    isi s = pangkas_spasi(baris_teks)
+    jika bukan mulai_dengan(s, "masukkan") {
+        kembali kosong
+    }
+    isi sisa = potong_teks(s, 8, panjang(s))
+    jika panjang(sisa) == 0 {
+        kembali kosong
+    }
+    isi h = huruf_pada(sisa, 0)
+    jika h != " " dan h != "\t" {
+        kembali kosong
+    }
+    sisa = pangkas_spasi(sisa)
+    jika panjang(sisa) < 3 {
+        kembali kosong
+    }
+    jika huruf_pada(sisa, 0) != "\"" atau
+            huruf_pada(sisa, panjang(sisa) - 1) != "\"" {
+        kembali kosong
+    }
+    isi nama = potong_teks(sisa, 1, panjang(sisa) - 1)
+    jika nama == "" atau mengandung(nama, "\"") {
+        kembali kosong
+    }
+    kembali nama
+}
+
+// Kembalikan [sumber_gabungan, peta] dengan peta[i] adalah
+// [berkas, baris] untuk baris ke-(i+1) sumber gabungan, agar
+// pesan kesalahan menunjuk berkas dan baris aslinya.
+fungsi gabung_modul(sumber, basis, nama_berkas, rantai) {
+    isi hasil = []
+    isi peta = []
+    isi berkas_ini = nama_berkas
+    jika berkas_ini == kosong atau berkas_ini == "" {
+        berkas_ini = "<sumber>"
+    }
+    isi daftar_baris = pisah_baris(sumber)
+    isi nomor = 0
+    selama nomor < panjang(daftar_baris) {
+        isi baris_teks = daftar_baris[nomor]
+        isi nama = cocok_masukkan(baris_teks)
+        jika nama == kosong {
+            tambah(hasil, baris_teks)
+            tambah(peta, [berkas_ini, nomor + 1])
+        } kalau tidak {
+            isi jalur = nama
+            jika basis != "" {
+                jalur = gabung_jalur(basis, nama)
+            }
+            isi mutlak = normalkan_jalur(jalur)
+            isi berputar = salah
+            untuk sudah dalam rantai {
+                jika sudah == mutlak {
+                    berputar = benar
+                }
+            }
+            jika berputar {
+                lempar {
+                    "pesan": "modul '" + nama +
+                        "' memasukkan dirinya sendiri berputar",
+                    "baris": nomor + 1, "berkas": berkas_ini
+                }
+            }
+            jika bukan ada_berkas(jalur) {
+                lempar {
+                    "pesan": "modul '" + nama + "' tidak ditemukan",
+                    "baris": nomor + 1, "berkas": berkas_ini
+                }
+            }
+            isi isi_modul = baca_berkas(jalur)
+            isi rantai_baru = salin_daftar(rantai)
+            tambah(rantai_baru, mutlak)
+            isi sub = gabung_modul(isi_modul, folder_dari(mutlak),
+                jalur, rantai_baru)
+            // Persis Python: baris sub diambil dari memisah
+            // ulang teks gabungan sub, peta sub utuh.
+            untuk baris_sub dalam pisah_baris(sub[0]) {
+                tambah(hasil, baris_sub)
+            }
+            untuk peta_sub dalam sub[1] {
+                tambah(peta, peta_sub)
+            }
+        }
+        nomor = nomor + 1
+    }
+    kembali [gabung_teks(hasil, "\n"), peta]
+}
+
+// Susun kode sumber menjadi daftar byte bytecode .nbc.
+// Pernyataan masukkan digabungkan dulu; basis adalah folder
+// acuan modul, nama_berkas dipakai pada pesan kesalahan.
+fungsi susun_sumber(sumber, basis, nama_berkas) {
+    isi gabungan = gabung_modul(sumber, basis, nama_berkas, [])
+    peta_baris = gabungan[1]
+    isi butir = urai_program(leks(gabungan[0]))
+    kembali susun_butir(butir)
+}
+
+// Format galat terstruktur menjadi teks persis NusantaraError
+// Python: "berkas: Baris n: pesan". Baris sumber gabungan
+// dipetakan ke berkas+baris asli lewat peta_baris.
+fungsi format_galat(galat) {
+    jika galat == kosong {
+        kembali "kesalahan tidak dikenal"
+    }
+    // Galat teks biasa diteruskan apa adanya.
+    jika panjang(galat) >= 0 dan bukan ada(galat, "pesan") {
+        kembali teks(galat)
+    }
+    isi pesan = galat.pesan
+    isi baris = galat.baris
+    isi berkas = kosong
+    jika ada(galat, "berkas") {
+        berkas = galat.berkas
+    }
+    jika berkas == kosong dan baris != kosong dan baris >= 1 dan
+            baris <= panjang(peta_baris) {
+        berkas = peta_baris[baris - 1][0]
+        baris = peta_baris[baris - 1][1]
+    }
+    isi hasil = pesan
+    jika baris != kosong {
+        hasil = "Baris " + teks(baris) + ": " + pesan
+    }
+    jika berkas != kosong dan berkas != "" {
+        hasil = berkas + ": " + hasil
+    }
+    kembali hasil
+}

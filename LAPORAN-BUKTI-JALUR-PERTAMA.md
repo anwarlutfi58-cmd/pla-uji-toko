@@ -148,3 +148,33 @@ gagal kosong/rusak tetap tampil penuh dan simpanan
 tidak tertimpa. 87 uji bahasa lulus. APK uji-v0.3
 paket id.pla.ujitoko, izin minimal, sidik jari kunci
 PLA resmi persis. PLA Store resmi/katalog tidak diubah.
+
+## Uji-v0.4: penyusun Nusantara sendiri (26 Des 2026)
+
+Tahap pertama kemandirian: penyusun jalur pertama kini
+ditulis Bahasa Nusantara sendiri di folder penyusun/
+(penyusun.nus 60, teks-bantu.nus 614, lexer.nus 127,
+parser.nus 505, kompiler.nus 598, modul.nus 143,
+tulis-bytecode.nus 233 baris; total 2.280), menggantikan
+penyusun Python untuk mengompilasi program toko.
+
+Benih jujur: penyusun baru dikompilasi sekali memakai
+penyusun Python, lalu dijalankan di VM C. Hasilnya
+bytecode identik byte demi byte dengan penyusun Python
+untuk program toko (13.443 byte), semua 10 contoh
+bahasa, dan penyusun itu sendiri (52.260 byte, titik
+tetap: hasil mengompilasi diri sama persis dengan
+benih). Bytecode hasil penyusun Nusantara dipakai
+mengompilasi ulang toko/contoh/dirinya, tetap identik;
+sesudah benih pertama Python tidak dibutuhkan lagi
+untuk mengompilasi. Keluaran jalan di VM C sama persis.
+
+APK uji-v0.4 dibangun memakai bytecode hasil penyusun
+Nusantara; tampilan sama persis (bytecode identik),
+harness gambar jalan tanpa crash. Sisa jujur: program
+raksasa preset.nus/equalizer.nus (sumber gabungan
+±1 MB) belum selesai dikompilasi penyusun Nusantara,
+terlalu lambat/batas langkah VM C; simbol Unicode
+bukan huruf bisa berbeda pesan galatnya dari Python.
+Runtime C dan pengemas APK masih tahap berikutnya.
+PLA Store resmi/katalog tidak diubah.

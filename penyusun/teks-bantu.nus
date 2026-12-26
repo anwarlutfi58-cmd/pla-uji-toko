@@ -1,0 +1,614 @@
+// Penyusun Bahasa Nusantara dalam Bahasa Nusantara sendiri.
+// Bagian: tabel kata kunci/fungsi bawaan/opcode, bantuan teks
+// per byte, jalur berkas, dan nilai literal angka.
+// Teks di VM adalah byte UTF-8; potong_teks bekerja per byte,
+// jadi seluruh penyusun ini bekerja per byte persis seperti
+// penyusun Python bekerja per karakter untuk teks ASCII dan
+// mempertahankan byte UTF-8 apa adanya di literal teks.
+
+isi KATA_KUNCI = {
+    "isi": benar, "fungsi": benar, "kembali": benar, "jika": benar,
+    "kalau": benar, "tidak": benar, "selama": benar, "untuk": benar,
+    "dalam": benar, "dan": benar, "atau": benar, "bukan": benar,
+    "benar": benar, "salah": benar, "kosong": benar, "kelas": benar,
+    "turunan": benar, "dari": benar, "ini": benar, "baru": benar,
+    "coba": benar, "tangkap": benar, "lempar": benar
+}
+
+isi FUNGSI_BAWAAN = {
+    "cetak": benar, "panjang": benar, "teks": benar, "angka": benar,
+    "rentang": benar, "tambah": benar, "mutlak": benar, "akar": benar,
+    "pangkat": benar, "lantai": benar, "bulat": benar, "min": benar,
+    "maks": benar, "sinus": benar, "kosinus": benar, "kamus": benar,
+    "hapus": benar, "kunci": benar, "ada": benar,
+    "huruf_besar": benar, "huruf_kecil": benar, "potong_teks": benar,
+    "ganti_teks": benar, "pisah_teks": benar, "gabung_teks": benar,
+    "mengandung": benar, "mulai_dengan": benar, "akhir_dengan": benar,
+    "rapikan_teks": benar, "ulang_teks": benar, "batas_angka": benar,
+    "tanda_angka": benar, "logaritma": benar, "eksponen": benar,
+    "tangen": benar, "benih_acak": benar, "acak": benar,
+    "tanggal_dari": benar, "epoch_dari": benar,
+    "waktu_sekarang": benar, "baca_berkas": benar,
+    "tulis_berkas": benar, "tambah_berkas": benar, "ada_berkas": benar,
+    "hapus_berkas": benar, "daftar_folder": benar, "buat_folder": benar,
+    "ukuran_berkas": benar, "sidik_sha256": benar, "kode64": benar,
+    "dekode64": benar, "json_teks": benar, "json_urai": benar
+}
+
+isi KODE_OP = {
+    "PUSH_CONST": 0, "POP": 1, "DUP": 2, "LOAD_VAR": 3,
+    "STORE_VAR": 4, "DECLARE_VAR": 5, "ADD": 6, "SUB": 7, "MUL": 8,
+    "DIV": 9, "MOD": 10, "NEG": 11, "NOT": 12, "EQ": 13, "NE": 14,
+    "LT": 15, "LE": 16, "GT": 17, "GE": 18, "JUMP": 19,
+    "JUMP_IF_FALSE": 20, "JUMP_IF_TRUE": 21, "CALL_FUNC": 22,
+    "CALL_BUILTIN": 23, "RETURN": 24, "BUILD_LIST": 25, "INDEX": 26,
+    "STORE_INDEX": 27, "CALL_HOST": 28, "BUILD_DICT": 29,
+    "GET_ATTR": 30, "SET_ATTR": 31, "MAKE_CLOSURE": 32,
+    "CALL_VALUE": 33, "BUILD_CLASS": 34, "TRY_BEGIN": 35,
+    "TRY_END": 36, "THROW": 37
+}
+
+isi ABJAD64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+isi ABJAD_HEX = "0123456789abcdef"
+
+// PETA_BYTE: teks satu byte -> nilai byte 0..255.
+// HURUF_BYTE: nilai byte -> teks satu byte.
+// Keduanya dibangun sekali memakai dekode64 bawaan: byte tunggal
+// b dikodekan base64 sendiri, lalu dekode64 memberi teks byte itu.
+isi PETA_BYTE = {}
+isi HURUF_BYTE = []
+isi PETA_BYTE_SIAP = salah
+// Set klasifikasi huruf satu byte, dibangun bersama peta byte
+// agar lexer cukup satu panggilan ada() per huruf.
+isi SET_ANGKA = {}
+isi SET_NAMA = {}
+isi SET_NAMA_ANGKA = {}
+isi DAFTAR64 = []
+
+fungsi base64_satu_byte(b) {
+    isi a = lantai(b / 4)
+    isi sisa = b - a * 4
+    kembali potong_teks(ABJAD64, a, a + 1) +
+        potong_teks(ABJAD64, sisa * 16, sisa * 16 + 1) + "=="
+}
+
+fungsi siapkan_peta_byte() {
+    jika PETA_BYTE_SIAP {
+        kembali kosong
+    }
+    isi b = 0
+    selama b < 256 {
+        isi huruf = dekode64(base64_satu_byte(b))
+        tambah(HURUF_BYTE, huruf)
+        PETA_BYTE[huruf] = b
+        jika b >= 48 dan b <= 57 {
+            SET_ANGKA[huruf] = benar
+            SET_NAMA_ANGKA[huruf] = benar
+        }
+        jika (b >= 65 dan b <= 90) atau (b >= 97 dan b <= 122) atau
+                b == 95 atau b >= 128 {
+            SET_NAMA[huruf] = benar
+            SET_NAMA_ANGKA[huruf] = benar
+        }
+        b = b + 1
+    }
+    isi j = 0
+    selama j < 64 {
+        tambah(DAFTAR64, potong_teks(ABJAD64, j, j + 1))
+        j = j + 1
+    }
+    PETA_BYTE_SIAP = benar
+    kembali kosong
+}
+
+// Nilai byte dari teks satu byte; -1 bila tidak dikenal.
+fungsi kode_byte(huruf) {
+    jika ada(PETA_BYTE, huruf) {
+        kembali PETA_BYTE[huruf]
+    }
+    kembali -1
+}
+
+fungsi huruf_pada(sumber, i) {
+    jika i < 0 atau i >= panjang(sumber) {
+        kembali ""
+    }
+    kembali potong_teks(sumber, i, i + 1)
+}
+
+fungsi adalah_angka_huruf(huruf) {
+    kembali ada(SET_ANGKA, huruf)
+}
+
+// Huruf nama: A-Z, a-z, garis bawah, dan byte UTF-8 >= 128
+// (penyusun Python menerima huruf Unicode dalam nama; byte-nya
+// dipertahankan apa adanya sehingga bytecode tetap sama).
+fungsi adalah_huruf_nama(huruf) {
+    kembali ada(SET_NAMA, huruf)
+}
+
+fungsi adalah_huruf_atau_angka(huruf) {
+    kembali ada(SET_NAMA_ANGKA, huruf)
+}
+
+// Hex dari byte teks, untuk kunci deduplikasi konstanta yang
+// aman dari byte nol dan byte bukan cetak.
+fungsi hex_dari_teks(s) {
+    isi bagian = []
+    isi i = 0
+    selama i < panjang(s) {
+        isi b = kode_byte(huruf_pada(s, i))
+        jika b < 0 {
+            b = 0
+        }
+        isi tinggi = lantai(b / 16)
+        isi rendah = b - tinggi * 16
+        tambah(bagian, potong_teks(ABJAD_HEX, tinggi, tinggi + 1))
+        tambah(bagian, potong_teks(ABJAD_HEX, rendah, rendah + 1))
+        i = i + 1
+    }
+    kembali gabung_teks(bagian, "")
+}
+
+fungsi salin_kamus(sumber) {
+    isi hasil = {}
+    untuk nama_kunci dalam sumber {
+        hasil[nama_kunci] = sumber[nama_kunci]
+    }
+    kembali hasil
+}
+
+fungsi salin_daftar(sumber) {
+    isi hasil = []
+    untuk butir dalam sumber {
+        tambah(hasil, butir)
+    }
+    kembali hasil
+}
+
+// Pisah baris meniru str.splitlines() Python untuk pemisah
+// byte \n, \r, \r\n, \v, \f, dan \x1c-\x1e: pemisah di akhir
+// tidak menghasilkan baris kosong tambahan, teks kosong
+// menghasilkan daftar kosong.
+fungsi adalah_pemisah_baris(k) {
+    kembali k == 10 atau k == 13 atau k == 11 atau k == 12 atau
+        k == 28 atau k == 29 atau k == 30
+}
+
+fungsi pisah_baris(s) {
+    // Jalur cepat: hanya pemisah \n (keadaan biasa) memakai
+    // pisah_teks bawaan; hasil disesuaikan ke splitlines().
+    jika s == "" {
+        kembali []
+    }
+    jika bukan mengandung(s, HURUF_BYTE[13]) dan
+            bukan mengandung(s, HURUF_BYTE[11]) dan
+            bukan mengandung(s, HURUF_BYTE[12]) dan
+            bukan mengandung(s, HURUF_BYTE[28]) dan
+            bukan mengandung(s, HURUF_BYTE[29]) dan
+            bukan mengandung(s, HURUF_BYTE[30]) {
+        isi bagian = pisah_teks(s, "\n")
+        jika akhir_dengan(s, "\n") {
+            isi tanpa_akhir = []
+            isi j = 0
+            selama j < panjang(bagian) - 1 {
+                tambah(tanpa_akhir, bagian[j])
+                j = j + 1
+            }
+            kembali tanpa_akhir
+        }
+        kembali bagian
+    }
+    isi hasil = []
+    isi n = panjang(s)
+    isi mulai = 0
+    isi i = 0
+    selama i < n {
+        isi k = kode_byte(huruf_pada(s, i))
+        jika adalah_pemisah_baris(k) {
+            tambah(hasil, potong_teks(s, mulai, i))
+            jika k == 13 dan i + 1 < n dan
+                    kode_byte(huruf_pada(s, i + 1)) == 10 {
+                i = i + 1
+            }
+            i = i + 1
+            mulai = i
+        } kalau tidak {
+            i = i + 1
+        }
+    }
+    jika mulai < n {
+        tambah(hasil, potong_teks(s, mulai, n))
+    }
+    kembali hasil
+}
+
+// Pangkas spasi dan tab di kedua ujung (untuk baris masukkan).
+fungsi pangkas_spasi(s) {
+    isi awal = 0
+    isi akhir = panjang(s)
+    selama awal < akhir dan (huruf_pada(s, awal) == " " atau
+            huruf_pada(s, awal) == "\t") {
+        awal = awal + 1
+    }
+    selama akhir > awal dan (huruf_pada(s, akhir - 1) == " " atau
+            huruf_pada(s, akhir - 1) == "\t") {
+        akhir = akhir - 1
+    }
+    kembali potong_teks(s, awal, akhir)
+}
+
+// Folder dari jalur, meniru os.path.dirname untuk jalur POSIX.
+fungsi folder_dari(jalur) {
+    isi terakhir = -1
+    isi i = 0
+    selama i < panjang(jalur) {
+        jika huruf_pada(jalur, i) == "/" {
+            terakhir = i
+        }
+        i = i + 1
+    }
+    jika terakhir < 0 {
+        kembali ""
+    }
+    jika terakhir == 0 {
+        kembali "/"
+    }
+    kembali potong_teks(jalur, 0, terakhir)
+}
+
+// Gabung jalur meniru os.path.join untuk jalur POSIX.
+fungsi gabung_jalur(basis, nama) {
+    jika mulai_dengan(nama, "/") {
+        kembali nama
+    }
+    jika basis == "" {
+        kembali nama
+    }
+    jika akhir_dengan(basis, "/") {
+        kembali basis + nama
+    }
+    kembali basis + "/" + nama
+}
+
+// Normalkan jalur secara leksikal seperti os.path.abspath
+// (tanpa folder kerja: jalur relatif tetap relatif, cukup
+// untuk mengenali modul yang memasukkan dirinya berputar).
+fungsi normalkan_jalur(jalur) {
+    isi mutlak = mulai_dengan(jalur, "/")
+    isi bagian = pisah_teks(jalur, "/")
+    isi tumpuk = []
+    untuk potong dalam bagian {
+        jika potong == "" atau potong == "." {
+            // lewati
+        } kalau tidak jika potong == ".." {
+            jika panjang(tumpuk) > 0 dan
+                    tumpuk[panjang(tumpuk) - 1] != ".." {
+                isi daftar_baru = []
+                isi j = 0
+                selama j < panjang(tumpuk) - 1 {
+                    tambah(daftar_baru, tumpuk[j])
+                    j = j + 1
+                }
+                tumpuk = daftar_baru
+            } kalau tidak jika bukan mutlak {
+                tambah(tumpuk, "..")
+            }
+        } kalau tidak {
+            tambah(tumpuk, potong)
+        }
+    }
+    isi hasil = gabung_teks(tumpuk, "/")
+    jika mutlak {
+        kembali "/" + hasil
+    }
+    jika hasil == "" {
+        kembali "."
+    }
+    kembali hasil
+}
+
+// Nilai literal angka dari lexer (digit dan paling banyak satu
+// titik). Mantisa dikumpulkan sebagai double, lalu dibagi
+// 10^k; pembagian tunggal terbulat dengan benar sehingga sama
+// dengan float() Python untuk literal biasa. Literal panjang
+// (>15 digit berarti atau pecahan >22) dihitung tepat dengan
+// big integer di nilai_literal_tepat.
+fungsi nilai_literal_angka(teks_literal) {
+    isi titik = -1
+    isi i = 0
+    selama i < panjang(teks_literal) {
+        jika huruf_pada(teks_literal, i) == "." {
+            titik = i
+        }
+        i = i + 1
+    }
+    isi digit = teks_literal
+    isi pecahan = 0
+    jika titik >= 0 {
+        digit = potong_teks(teks_literal, 0, titik) +
+            potong_teks(teks_literal, titik + 1, panjang(teks_literal))
+        pecahan = panjang(teks_literal) - titik - 1
+    }
+    // Buang nol di depan agar mantisa tidak membengkak.
+    isi awal = 0
+    selama awal < panjang(digit) - 1 dan
+            huruf_pada(digit, awal) == "0" {
+        awal = awal + 1
+    }
+    jika awal > 0 {
+        digit = potong_teks(digit, awal, panjang(digit))
+    }
+    jika digit == "0" {
+        kembali 0
+    }
+    jika panjang(digit) > 15 atau pecahan > 22 {
+        kembali nilai_literal_tepat(digit, pecahan)
+    }
+    // Paling banyak 19 digit berarti; sisanya jadi pangkat.
+    isi pangkat_lebih = 0
+    jika panjang(digit) > 19 {
+        pangkat_lebih = panjang(digit) - 19
+        digit = potong_teks(digit, 0, 19)
+    }
+    isi mantisa = 0
+    i = 0
+    selama i < panjang(digit) {
+        mantisa = mantisa * 10 +
+            (kode_byte(huruf_pada(digit, i)) - 48)
+        i = i + 1
+    }
+    isi geser = pangkat_lebih - pecahan
+    isi nilai = mantisa
+    selama geser >= 22 {
+        nilai = nilai * 10000000000000000000000
+        geser = geser - 22
+    }
+    selama geser <= -22 {
+        nilai = nilai / 10000000000000000000000
+        geser = geser + 22
+    }
+    jika geser > 0 {
+        isi pengali = 1
+        i = 0
+        selama i < geser {
+            pengali = pengali * 10
+            i = i + 1
+        }
+        nilai = nilai * pengali
+    }
+    jika geser < 0 {
+        isi pembagi = 1
+        i = 0
+        selama i < -geser {
+            pembagi = pembagi * 10
+            i = i + 1
+        }
+        nilai = nilai / pembagi
+    }
+    kembali nilai
+}
+
+// --- Bilangan bulat besar untuk literal angka panjang ---
+// Literal dengan >15 digit berarti atau pecahan sangat panjang
+// dihitung tepat (big integer basis 65536, pembagian biner,
+// pembulatan ke genap terdekat) agar sama persis float Python.
+// Jalur sederhana di nilai_literal_angka sudah tepat untuk
+// literal biasa; jalur ini hanya untuk yang panjang.
+
+fungsi besar_dari_digit(digit) {
+    isi hasil = [0]
+    isi i = 0
+    selama i < panjang(digit) {
+        isi bawa = PETA_BYTE[potong_teks(digit, i, i + 1)] - 48
+        isi j = 0
+        selama j < panjang(hasil) {
+            isi v = hasil[j] * 10 + bawa
+            hasil[j] = v % 65536
+            bawa = lantai(v / 65536)
+            j = j + 1
+        }
+        selama bawa > 0 {
+            tambah(hasil, bawa % 65536)
+            bawa = lantai(bawa / 65536)
+        }
+        i = i + 1
+    }
+    kembali hasil
+}
+
+fungsi besar_kali_kecil(besar, pengali) {
+    isi hasil = salin_daftar(besar)
+    isi bawa = 0
+    isi j = 0
+    selama j < panjang(hasil) {
+        isi v = hasil[j] * pengali + bawa
+        hasil[j] = v % 65536
+        bawa = lantai(v / 65536)
+        j = j + 1
+    }
+    selama bawa > 0 {
+        tambah(hasil, bawa % 65536)
+        bawa = lantai(bawa / 65536)
+    }
+    kembali hasil
+}
+
+fungsi besar_pangkat10(k) {
+    isi hasil = [1]
+    selama k >= 4 {
+        hasil = besar_kali_kecil(hasil, 10000)
+        k = k - 4
+    }
+    isi pengali = 1
+    selama k > 0 {
+        pengali = pengali * 10
+        k = k - 1
+    }
+    jika pengali > 1 {
+        hasil = besar_kali_kecil(hasil, pengali)
+    }
+    kembali hasil
+}
+
+fungsi besar_geser_kiri(besar, bit) {
+    isi hasil = salin_daftar(besar)
+    selama bit >= 15 {
+        hasil = besar_kali_kecil(hasil, 32768)
+        bit = bit - 15
+    }
+    jika bit > 0 {
+        isi pengali = 1
+        selama bit > 0 {
+            pengali = pengali * 2
+            bit = bit - 1
+        }
+        hasil = besar_kali_kecil(hasil, pengali)
+    }
+    kembali hasil
+}
+
+// -1 bila a<b, 0 bila sama, 1 bila a>b. Limb teratas boleh nol.
+fungsi besar_banding(a, b) {
+    isi pa = panjang(a)
+    selama pa > 1 dan a[pa - 1] == 0 {
+        pa = pa - 1
+    }
+    isi pb = panjang(b)
+    selama pb > 1 dan b[pb - 1] == 0 {
+        pb = pb - 1
+    }
+    jika pa != pb {
+        jika pa < pb {
+            kembali -1
+        }
+        kembali 1
+    }
+    isi i = pa - 1
+    selama i >= 0 {
+        jika a[i] != b[i] {
+            jika a[i] < b[i] {
+                kembali -1
+            }
+            kembali 1
+        }
+        i = i - 1
+    }
+    kembali 0
+}
+
+// a - b, dengan syarat a >= b.
+fungsi besar_kurang(a, b) {
+    isi hasil = []
+    isi pinjam = 0
+    isi i = 0
+    selama i < panjang(a) {
+        isi v = a[i] - pinjam
+        jika i < panjang(b) {
+            v = v - b[i]
+        }
+        jika v < 0 {
+            v = v + 65536
+            pinjam = 1
+        } kalau tidak {
+            pinjam = 0
+        }
+        tambah(hasil, v)
+        i = i + 1
+    }
+    kembali hasil
+}
+
+fungsi besar_panjang_bit(a) {
+    isi p = panjang(a)
+    selama p > 1 dan a[p - 1] == 0 {
+        p = p - 1
+    }
+    isi atas = a[p - 1]
+    isi bit = 0
+    selama atas > 0 {
+        atas = lantai(atas / 2)
+        bit = bit + 1
+    }
+    kembali (p - 1) * 16 + bit
+}
+
+// Nilai tepat digit * 10^-pecahan, dibulatkan ke double
+// terdekat (seri ke genap), persis float() Python.
+fungsi nilai_literal_tepat(digit, pecahan) {
+    isi a = besar_dari_digit(digit)
+    isi b = besar_pangkat10(pecahan)
+    isi e0 = besar_panjang_bit(a) - besar_panjang_bit(b)
+    isi banding = 0
+    jika e0 >= 0 {
+        banding = besar_banding(a, besar_geser_kiri(b, e0))
+    } kalau tidak {
+        banding = besar_banding(besar_geser_kiri(a, -e0), b)
+    }
+    isi e = e0
+    jika banding < 0 {
+        e = e0 - 1
+    }
+    jika e > 1023 {
+        isi tak_hingga = 1
+        isi i = 0
+        selama i < 1024 {
+            tak_hingga = tak_hingga * 2
+            i = i + 1
+        }
+        kembali tak_hingga
+    }
+    jika e < -1075 {
+        kembali 0
+    }
+    isi geser = 1074
+    isi pangkat_hasil = -1074
+    jika e >= -1022 {
+        geser = 52 - e
+        pangkat_hasil = e - 52
+    }
+    isi pembilang = a
+    isi penyebut = b
+    jika geser >= 0 {
+        pembilang = besar_geser_kiri(a, geser)
+    } kalau tidak {
+        penyebut = besar_geser_kiri(b, -geser)
+    }
+    isi hasil_bagi = 0
+    isi sisa = pembilang
+    isi nilai_bit = 9007199254740992
+    isi bit = 53
+    selama bit >= 0 {
+        isi coba_kurang = besar_geser_kiri(penyebut, bit)
+        jika besar_banding(sisa, coba_kurang) >= 0 {
+            sisa = besar_kurang(sisa, coba_kurang)
+            hasil_bagi = hasil_bagi + nilai_bit
+        }
+        nilai_bit = nilai_bit / 2
+        bit = bit - 1
+    }
+    isi banding_sisa = besar_banding(besar_geser_kiri(sisa, 1),
+        penyebut)
+    jika banding_sisa > 0 atau
+            (banding_sisa == 0 dan hasil_bagi % 2 == 1) {
+        hasil_bagi = hasil_bagi + 1
+    }
+    isi nilai = hasil_bagi
+    selama pangkat_hasil >= 32 {
+        nilai = nilai * 4294967296
+        pangkat_hasil = pangkat_hasil - 32
+    }
+    selama pangkat_hasil > 0 {
+        nilai = nilai * 2
+        pangkat_hasil = pangkat_hasil - 1
+    }
+    selama pangkat_hasil <= -32 {
+        nilai = nilai / 4294967296
+        pangkat_hasil = pangkat_hasil + 32
+    }
+    selama pangkat_hasil < 0 {
+        nilai = nilai / 2
+        pangkat_hasil = pangkat_hasil + 1
+    }
+    kembali nilai
+}

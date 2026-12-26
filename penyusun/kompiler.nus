@@ -1,0 +1,598 @@
+// Bagian: kompiler ke bytecode. Meniru _Compiler dan
+// _compile_items penyusun Python persis: urutan konstanta,
+// deduplikasi per jenis, urutan definisi fungsi (__awal di
+// indeks 0 bila ada tingkat atas), slot variabel nama#nomor,
+// nama tersembunyi __iter_N/__indeks_N, dan urutan emisi
+// setiap instruksi sama persis supaya bytecode identik.
+
+isi konstanta_daftar = []
+// Peta deduplikasi konstanta adalah tabel hash buatan sendiri
+// (daftar ember), bukan kamus VM yang daftar berantai, agar
+// program besar tidak kuadratik. Tiap ember berisi daftar
+// pasangan [kunci, indeks].
+isi konstanta_ember = []
+isi defs_daftar = []
+isi fungsi_atas = {}
+isi nama_global = {}
+isi kode_kini = []
+isi lingkup_daftar = []
+isi penghitung_slot = 0
+isi penghitung_tersembunyi = 0
+isi dalam_awal_global = salah
+
+isi OP_BINER = {
+    "+": "ADD", "-": "SUB", "*": "MUL", "/": "DIV", "%": "MOD",
+    "==": "EQ", "!=": "NE", "<": "LT", "<=": "LE", ">": "GT",
+    ">=": "GE"
+}
+
+fungsi atur_awal_kompiler() {
+    konstanta_daftar = []
+    konstanta_ember = []
+    isi ember_i = 0
+    selama ember_i < 8192 {
+        tambah(konstanta_ember, [])
+        ember_i = ember_i + 1
+    }
+    defs_daftar = []
+    fungsi_atas = {}
+    nama_global = {}
+    kode_kini = []
+    lingkup_daftar = []
+    penghitung_slot = 0
+    penghitung_tersembunyi = 0
+    dalam_awal_global = salah
+    kembali kosong
+}
+
+// Hash kunci ke nomor ember 0..8191 (djb2 per byte).
+fungsi hash_kunci(kunci_konstanta) {
+    isi h = 5381
+    isi i = 0
+    selama i < panjang(kunci_konstanta) {
+        h = (h * 33 + PETA_BYTE[potong_teks(kunci_konstanta, i,
+            i + 1)]) % 8192
+        i = i + 1
+    }
+    kembali h
+}
+
+// Konstanta dideduplikasi persis Python: jenis bool, angka,
+// teks, dan kosong dibedakan (benar bukan 1, "1" bukan 1).
+fungsi konstanta(jenis, nilai) {
+    isi kunci_konstanta = ""
+    jika jenis == "bool" {
+        jika nilai {
+            kunci_konstanta = "bool:1"
+        } kalau tidak {
+            kunci_konstanta = "bool:0"
+        }
+    } kalau tidak jika jenis == "kosong" {
+        kunci_konstanta = "kosong:"
+    } kalau tidak jika jenis == "angka" {
+        kunci_konstanta = "angka:" + hex_dari_byte(byte_double(nilai))
+    } kalau tidak jika mengandung(nilai, HURUF_BYTE[0]) {
+        // Byte nol akan memotong kunci kamus; pakai hex.
+        kunci_konstanta = "tekshex:" + hex_dari_teks(nilai)
+    } kalau tidak {
+        kunci_konstanta = "teks:" + nilai
+    }
+    isi ember = konstanta_ember[hash_kunci(kunci_konstanta)]
+    untuk pasangan dalam ember {
+        jika pasangan[0] == kunci_konstanta {
+            kembali pasangan[1]
+        }
+    }
+    isi indeks = panjang(konstanta_daftar)
+    tambah(ember, [kunci_konstanta, indeks])
+    tambah(konstanta_daftar, [jenis, nilai])
+    kembali indeks
+}
+
+fungsi pancarkan(nama_op, operand) {
+    tambah(kode_kini, [KODE_OP[nama_op], operand])
+    kembali panjang(kode_kini) - 1
+}
+
+fungsi tambal(di, target) {
+    isi instruksi = kode_kini[di]
+    instruksi[1] = target
+    kembali kosong
+}
+
+fungsi di_sini() {
+    kembali panjang(kode_kini)
+}
+
+fungsi daftarkan_fungsi(nama, parameter, badan, potret,
+        awal_global, baris) {
+    tambah(defs_daftar, {
+        "nama": nama, "parameter": parameter, "badan": badan,
+        "potret": potret, "awal_global": awal_global,
+        "kode": [], "baris": baris
+    })
+    kembali panjang(defs_daftar) - 1
+}
+
+fungsi potret_lingkup() {
+    isi hasil = []
+    untuk lingkup dalam lingkup_daftar {
+        tambah(hasil, salin_kamus(lingkup))
+    }
+    kembali hasil
+}
+
+// Variabel lokal diganti nama slot unik per blok agar lingkup
+// blok benar walau VM hanya mengenal lingkup fungsi + global.
+// Fungsi bersarang mewarisi peta slot ini, jadi menangkap
+// variabel luar yang sama (berbagi, bukan salinan).
+fungsi dorong_lingkup() {
+    tambah(lingkup_daftar, {})
+    kembali kosong
+}
+
+fungsi lepas_lingkup() {
+    isi daftar_baru = []
+    isi i = 0
+    selama i < panjang(lingkup_daftar) - 1 {
+        tambah(daftar_baru, lingkup_daftar[i])
+        i = i + 1
+    }
+    lingkup_daftar = daftar_baru
+    kembali kosong
+}
+
+fungsi nyatakan(nama) {
+    jika dalam_awal_global {
+        nama_global[nama] = benar
+        kembali nama
+    }
+    penghitung_slot = penghitung_slot + 1
+    isi slot = nama + "#" + teks(penghitung_slot)
+    isi lingkup = lingkup_daftar[panjang(lingkup_daftar) - 1]
+    lingkup[nama] = slot
+    kembali slot
+}
+
+fungsi ada_lokal(nama) {
+    untuk lingkup dalam lingkup_daftar {
+        jika ada(lingkup, nama) {
+            kembali benar
+        }
+    }
+    kembali salah
+}
+
+fungsi selesaikan(nama) {
+    isi i = panjang(lingkup_daftar) - 1
+    selama i >= 0 {
+        isi lingkup = lingkup_daftar[i]
+        jika ada(lingkup, nama) {
+            kembali lingkup[nama]
+        }
+        i = i - 1
+    }
+    kembali nama
+}
+
+fungsi nama_tersembunyi(dasar) {
+    penghitung_tersembunyi = penghitung_tersembunyi + 1
+    kembali "__" + dasar + "_" + teks(penghitung_tersembunyi)
+}
+
+fungsi susun_blok(pernyataan, lingkup_baru) {
+    jika lingkup_baru {
+        dorong_lingkup()
+    }
+    untuk p dalam pernyataan {
+        susun_pernyataan(p)
+    }
+    jika lingkup_baru {
+        lepas_lingkup()
+    }
+    kembali kosong
+}
+
+fungsi susun_pernyataan(p) {
+    isi jenis = p[0]
+    jika jenis == "isi" {
+        jika p[2] == kosong {
+            pancarkan("PUSH_CONST", konstanta("kosong", kosong))
+        } kalau tidak {
+            susun_ekspresi(p[2])
+        }
+        isi slot = nyatakan(p[1])
+        pancarkan("DECLARE_VAR", konstanta("teks", slot))
+    } kalau tidak jika jenis == "fungsi" {
+        // Fungsi bersarang: daftarkan, buat closure yang
+        // menangkap lingkup sekarang, ikat ke nama.
+        isi slot = nyatakan(p[1])
+        isi idx = daftarkan_fungsi(p[1], p[2], p[3],
+            potret_lingkup(), salah, p[4])
+        pancarkan("MAKE_CLOSURE", idx)
+        pancarkan("DECLARE_VAR", konstanta("teks", slot))
+    } kalau tidak jika jenis == "kelas" {
+        susun_kelas(p)
+    } kalau tidak jika jenis == "tugas" {
+        isi target = p[1]
+        jika target[0] == "var" {
+            susun_ekspresi(p[2])
+            pancarkan("STORE_VAR",
+                konstanta("teks", selesaikan(target[1])))
+        } kalau tidak jika target[0] == "titik" {
+            susun_ekspresi(target[1])
+            susun_ekspresi(p[2])
+            pancarkan("SET_ATTR", konstanta("teks", target[2]))
+            pancarkan("POP", 0)
+        } kalau tidak {
+            susun_ekspresi(target[1])
+            susun_ekspresi(target[2])
+            susun_ekspresi(p[2])
+            pancarkan("STORE_INDEX", 0)
+            pancarkan("POP", 0)
+        }
+    } kalau tidak jika jenis == "ekspr" {
+        susun_ekspresi(p[1])
+        pancarkan("POP", 0)
+    } kalau tidak jika jenis == "blok" {
+        susun_blok(p[1], benar)
+    } kalau tidak jika jenis == "jika" {
+        susun_ekspresi(p[1])
+        isi lompat_salah = pancarkan("JUMP_IF_FALSE", 0)
+        susun_blok(p[2], benar)
+        jika p[3] != kosong {
+            isi lompat_akhir = pancarkan("JUMP", 0)
+            tambal(lompat_salah, di_sini())
+            susun_blok(p[3], benar)
+            tambal(lompat_akhir, di_sini())
+        } kalau tidak {
+            tambal(lompat_salah, di_sini())
+        }
+    } kalau tidak jika jenis == "selama" {
+        isi mulai = di_sini()
+        susun_ekspresi(p[1])
+        isi lompat_salah = pancarkan("JUMP_IF_FALSE", 0)
+        susun_blok(p[2], benar)
+        pancarkan("JUMP", mulai)
+        tambal(lompat_salah, di_sini())
+    } kalau tidak jika jenis == "untuk" {
+        dorong_lingkup()
+        isi nama_iter = nama_tersembunyi("iter")
+        isi nama_indeks = nama_tersembunyi("indeks")
+        susun_ekspresi(p[2])
+        pancarkan("DECLARE_VAR", konstanta("teks", nama_iter))
+        pancarkan("PUSH_CONST", konstanta("angka", 0))
+        pancarkan("DECLARE_VAR", konstanta("teks", nama_indeks))
+        isi mulai = di_sini()
+        pancarkan("LOAD_VAR", konstanta("teks", nama_indeks))
+        pancarkan("LOAD_VAR", konstanta("teks", nama_iter))
+        pancarkan("CALL_BUILTIN",
+            konstanta("teks", "panjang") * 256 + 1)
+        pancarkan("LT", 0)
+        isi lompat_salah = pancarkan("JUMP_IF_FALSE", 0)
+        // Variabel perulangan di lingkup perulangan; kamus
+        // diiterasi menurut kunci-kuncinya.
+        isi slot = nyatakan(p[1])
+        pancarkan("LOAD_VAR", konstanta("teks", nama_iter))
+        pancarkan("LOAD_VAR", konstanta("teks", nama_indeks))
+        pancarkan("INDEX", 0)
+        pancarkan("DECLARE_VAR", konstanta("teks", slot))
+        susun_blok(p[3], benar)
+        pancarkan("LOAD_VAR", konstanta("teks", nama_indeks))
+        pancarkan("PUSH_CONST", konstanta("angka", 1))
+        pancarkan("ADD", 0)
+        pancarkan("STORE_VAR", konstanta("teks", nama_indeks))
+        pancarkan("JUMP", mulai)
+        tambal(lompat_salah, di_sini())
+        lepas_lingkup()
+    } kalau tidak jika jenis == "coba" {
+        isi mulai_coba = pancarkan("TRY_BEGIN", 0)
+        susun_blok(p[1], benar)
+        pancarkan("TRY_END", 0)
+        isi lompat_akhir = pancarkan("JUMP", 0)
+        tambal(mulai_coba, di_sini())
+        // Nilai yang dilempar ada di puncak tumpukan saat
+        // penangkap mulai; ikat ke variabel tangkap.
+        dorong_lingkup()
+        isi slot = nyatakan(p[2])
+        pancarkan("DECLARE_VAR", konstanta("teks", slot))
+        susun_blok(p[3], benar)
+        lepas_lingkup()
+        tambal(lompat_akhir, di_sini())
+    } kalau tidak jika jenis == "lempar" {
+        susun_ekspresi(p[1])
+        pancarkan("THROW", 0)
+    } kalau tidak jika jenis == "kembali" {
+        jika p[1] == kosong {
+            pancarkan("PUSH_CONST", konstanta("kosong", kosong))
+        } kalau tidak {
+            susun_ekspresi(p[1])
+        }
+        pancarkan("RETURN", 0)
+    } kalau tidak {
+        galat_baris("Pernyataan tidak dikenal: " + jenis,
+            p[panjang(p) - 1])
+    }
+    kembali kosong
+}
+
+fungsi susun_kelas(p) {
+    isi nama = p[1]
+    isi induk = p[2]
+    isi anggota = p[3]
+    isi slot = nyatakan(nama)
+    isi potret = potret_lingkup()
+    isi bidang = []
+    isi metode = []
+    untuk anggota_satu dalam anggota {
+        jika anggota_satu[0] == "isi" {
+            tambah(bidang, anggota_satu)
+        }
+        jika anggota_satu[0] == "fungsi" {
+            tambah(metode, anggota_satu)
+        }
+    }
+    // Tumpukan BUILD_CLASS: nama, induk, kamus metode,
+    // kamus bidang.
+    pancarkan("PUSH_CONST", konstanta("teks", nama))
+    jika induk == kosong {
+        pancarkan("PUSH_CONST", konstanta("kosong", kosong))
+    } kalau tidak {
+        pancarkan("LOAD_VAR", konstanta("teks", selesaikan(induk)))
+    }
+    untuk m dalam metode {
+        isi parameter_metode = ["ini"]
+        untuk parameter_satu dalam m[2] {
+            tambah(parameter_metode, parameter_satu)
+        }
+        isi potret_metode = []
+        untuk lingkup dalam potret {
+            tambah(potret_metode, salin_kamus(lingkup))
+        }
+        isi idx = daftarkan_fungsi(nama + "." + m[1],
+            parameter_metode, m[3], potret_metode, salah, m[4])
+        pancarkan("PUSH_CONST", konstanta("teks", m[1]))
+        pancarkan("MAKE_CLOSURE", idx)
+    }
+    pancarkan("BUILD_DICT", panjang(metode))
+    untuk f dalam bidang {
+        pancarkan("PUSH_CONST", konstanta("teks", f[1]))
+        jika f[2] == kosong {
+            pancarkan("PUSH_CONST", konstanta("kosong", kosong))
+        } kalau tidak {
+            susun_ekspresi(f[2])
+        }
+    }
+    pancarkan("BUILD_DICT", panjang(bidang))
+    pancarkan("BUILD_CLASS", 0)
+    pancarkan("DECLARE_VAR", konstanta("teks", slot))
+    kembali kosong
+}
+
+fungsi susun_ekspresi(e) {
+    isi jenis = e[0]
+    jika jenis == "angka" {
+        pancarkan("PUSH_CONST", konstanta("angka", e[1]))
+    } kalau tidak jika jenis == "teks" {
+        pancarkan("PUSH_CONST", konstanta("teks", e[1]))
+    } kalau tidak jika jenis == "benar" {
+        pancarkan("PUSH_CONST", konstanta("bool", benar))
+    } kalau tidak jika jenis == "salah" {
+        pancarkan("PUSH_CONST", konstanta("bool", salah))
+    } kalau tidak jika jenis == "kosong" {
+        pancarkan("PUSH_CONST", konstanta("kosong", kosong))
+    } kalau tidak jika jenis == "var" {
+        pancarkan("LOAD_VAR", konstanta("teks", selesaikan(e[1])))
+    } kalau tidak jika jenis == "daftar" {
+        untuk butir dalam e[1] {
+            susun_ekspresi(butir)
+        }
+        pancarkan("BUILD_LIST", panjang(e[1]))
+    } kalau tidak jika jenis == "kamus" {
+        untuk pasangan dalam e[1] {
+            pancarkan("PUSH_CONST", konstanta("teks", pasangan[0]))
+            susun_ekspresi(pasangan[1])
+        }
+        pancarkan("BUILD_DICT", panjang(e[1]))
+    } kalau tidak jika jenis == "fungsi" {
+        isi potret = potret_lingkup()
+        jika e[1] != kosong {
+            // Nama fungsi ekspresi terlihat di dalam dirinya.
+            penghitung_slot = penghitung_slot + 1
+            isi slot = e[1] + "#" + teks(penghitung_slot)
+            isi lingkup_sendiri = {}
+            lingkup_sendiri[e[1]] = slot
+            tambah(potret, lingkup_sendiri)
+            isi idx = daftarkan_fungsi(e[1], e[2], e[3], potret,
+                salah, e[4])
+            pancarkan("MAKE_CLOSURE", idx)
+            pancarkan("DUP", 0)
+            pancarkan("DECLARE_VAR", konstanta("teks", slot))
+        } kalau tidak {
+            isi idx = daftarkan_fungsi("<tanpa nama>", e[2], e[3],
+                potret, salah, e[4])
+            pancarkan("MAKE_CLOSURE", idx)
+        }
+    } kalau tidak jika jenis == "titik" {
+        susun_ekspresi(e[1])
+        pancarkan("GET_ATTR", konstanta("teks", e[2]))
+    } kalau tidak jika jenis == "indeks" {
+        susun_ekspresi(e[1])
+        susun_ekspresi(e[2])
+        pancarkan("INDEX", 0)
+    } kalau tidak jika jenis == "neg" {
+        susun_ekspresi(e[1])
+        pancarkan("NEG", 0)
+    } kalau tidak jika jenis == "bukan" {
+        susun_ekspresi(e[1])
+        pancarkan("NOT", 0)
+    } kalau tidak jika jenis == "bin" {
+        susun_ekspresi(e[2])
+        susun_ekspresi(e[3])
+        pancarkan(OP_BINER[e[1]], 0)
+    } kalau tidak jika jenis == "dan" {
+        susun_ekspresi(e[1])
+        isi lompat_salah = pancarkan("JUMP_IF_FALSE", 0)
+        susun_ekspresi(e[2])
+        isi lompat_akhir = pancarkan("JUMP", 0)
+        tambal(lompat_salah, di_sini())
+        pancarkan("PUSH_CONST", konstanta("bool", salah))
+        tambal(lompat_akhir, di_sini())
+        // Hasil dinormalkan ke benar/salah lewat NOT NOT.
+        pancarkan("NOT", 0)
+        pancarkan("NOT", 0)
+    } kalau tidak jika jenis == "atau" {
+        susun_ekspresi(e[1])
+        isi lompat_benar = pancarkan("JUMP_IF_TRUE", 0)
+        susun_ekspresi(e[2])
+        isi lompat_akhir = pancarkan("JUMP", 0)
+        tambal(lompat_benar, di_sini())
+        pancarkan("PUSH_CONST", konstanta("bool", benar))
+        tambal(lompat_akhir, di_sini())
+        pancarkan("NOT", 0)
+        pancarkan("NOT", 0)
+    } kalau tidak jika jenis == "panggil" {
+        isi nama = e[1]
+        isi jumlah_argumen = panjang(e[2])
+        jika ada_lokal(nama) atau ada(nama_global, nama) {
+            // Closure, kelas, atau nilai yang bisa dipanggil.
+            pancarkan("LOAD_VAR",
+                konstanta("teks", selesaikan(nama)))
+            untuk argumen dalam e[2] {
+                susun_ekspresi(argumen)
+            }
+            pancarkan("CALL_VALUE", jumlah_argumen)
+        } kalau tidak jika ada(fungsi_atas, nama) {
+            untuk argumen dalam e[2] {
+                susun_ekspresi(argumen)
+            }
+            pancarkan("CALL_FUNC",
+                fungsi_atas[nama] * 256 + jumlah_argumen)
+        } kalau tidak jika ada(FUNGSI_BAWAAN, nama) {
+            untuk argumen dalam e[2] {
+                susun_ekspresi(argumen)
+            }
+            pancarkan("CALL_BUILTIN",
+                konstanta("teks", nama) * 256 + jumlah_argumen)
+        } kalau tidak {
+            untuk argumen dalam e[2] {
+                susun_ekspresi(argumen)
+            }
+            pancarkan("CALL_HOST",
+                konstanta("teks", nama) * 256 + jumlah_argumen)
+        }
+    } kalau tidak jika jenis == "panggil_nilai" {
+        susun_ekspresi(e[1])
+        untuk argumen dalam e[2] {
+            susun_ekspresi(argumen)
+        }
+        pancarkan("CALL_VALUE", panjang(e[2]))
+    } kalau tidak {
+        galat_baris("Ekspresi tidak dikenal: " + jenis,
+            e[panjang(e) - 1])
+    }
+    kembali kosong
+}
+
+// Susun semua definisi menurut urutan pendaftaran (definisi
+// bersarang yang ditemukan saat menyusun ikut disusun sesudah
+// yang sudah terdaftar), lalu gabungkan penyangga kode;
+// alamat lompat digeser ke alamat gabungan.
+fungsi susun_semua() {
+    isi i = 0
+    selama i < panjang(defs_daftar) {
+        isi d = defs_daftar[i]
+        kode_kini = d.kode
+        lingkup_daftar = []
+        untuk lingkup dalam d.potret {
+            tambah(lingkup_daftar, salin_kamus(lingkup))
+        }
+        isi lingkup_parameter = {}
+        untuk parameter_satu dalam d.parameter {
+            lingkup_parameter[parameter_satu] = parameter_satu
+        }
+        tambah(lingkup_daftar, lingkup_parameter)
+        dalam_awal_global = d.awal_global
+        jika d.awal_global {
+            untuk p dalam d.badan {
+                susun_pernyataan(p)
+            }
+        } kalau tidak {
+            susun_blok(d.badan, salah)
+        }
+        dalam_awal_global = salah
+        pancarkan("PUSH_CONST", konstanta("kosong", kosong))
+        pancarkan("RETURN", 0)
+        lingkup_daftar = []
+        i = i + 1
+    }
+    isi kode = []
+    isi pintu_masuk = []
+    untuk d dalam defs_daftar {
+        tambah(pintu_masuk, panjang(kode))
+        isi geser = panjang(kode)
+        untuk instruksi dalam d.kode {
+            isi opcode = instruksi[0]
+            isi operand = instruksi[1]
+            jika opcode == KODE_OP["JUMP"] atau
+                    opcode == KODE_OP["JUMP_IF_FALSE"] atau
+                    opcode == KODE_OP["JUMP_IF_TRUE"] atau
+                    opcode == KODE_OP["TRY_BEGIN"] {
+                operand = operand + geser
+            }
+            tambah(kode, [opcode, operand])
+        }
+    }
+    kembali [pintu_masuk, kode]
+}
+
+// Susun butir program menjadi daftar byte bytecode .nbc.
+fungsi susun_butir(butir) {
+    isi fungsi_atas_daftar = []
+    isi tingkat_atas = []
+    untuk butir_satu dalam butir {
+        jika butir_satu[0] == "fungsi" {
+            tambah(fungsi_atas_daftar, butir_satu)
+        } kalau tidak {
+            tambah(tingkat_atas, butir_satu)
+        }
+    }
+    untuk f dalam fungsi_atas_daftar {
+        isi hitung = 0
+        untuk g dalam fungsi_atas_daftar {
+            jika g[1] == f[1] {
+                hitung = hitung + 1
+            }
+        }
+        jika hitung > 1 {
+            galat_baris("Fungsi '" + f[1] +
+                "' dibuat lebih dari sekali", f[4])
+        }
+        jika ada(FUNGSI_BAWAAN, f[1]) {
+            galat_baris("Nama fungsi '" + f[1] +
+                "' bentrok dengan fungsi bawaan", f[4])
+        }
+    }
+    atur_awal_kompiler()
+    // Nama global diketahui sejak awal agar panggilan
+    // kelas/closure tingkat atas dikenali walau definisinya
+    // sesudah pemakaian.
+    untuk butir_satu dalam tingkat_atas {
+        jika butir_satu[0] == "isi" atau butir_satu[0] == "kelas" {
+            nama_global[butir_satu[1]] = benar
+        }
+    }
+    // Fungsi sintetis __awal untuk pernyataan tingkat atas
+    // selalu di indeks 0 bila ada; VM menjalankannya sekali
+    // sebelum utama().
+    jika panjang(tingkat_atas) > 0 {
+        daftarkan_fungsi("__awal", [], tingkat_atas, [], benar, 0)
+    }
+    untuk f dalam fungsi_atas_daftar {
+        fungsi_atas[f[1]] = daftarkan_fungsi(f[1], f[2], f[3],
+            [], salah, f[4])
+    }
+    isi hasil = susun_semua()
+    kembali buat_bytecode(konstanta_daftar, defs_daftar,
+        hasil[0], hasil[1])
+}

@@ -1,0 +1,127 @@
+// Bagian: lexer. Meniru _lex penyusun Python persis, per byte.
+// Token adalah daftar [jenis, nilai, baris] dengan jenis
+// "angka", "teks", "nama", "simbol", atau "akhir".
+
+isi SIMBOL_DUA = {"==": benar, "!=": benar, "<=": benar, ">=": benar}
+isi SIMBOL_SATU = {
+    "+": benar, "-": benar, "*": benar, "/": benar, "%": benar,
+    "<": benar, ">": benar, "=": benar, "(": benar, ")": benar,
+    "{": benar, "}": benar, "[": benar, "]": benar, ",": benar,
+    ";": benar, ":": benar, ".": benar
+}
+
+// Galat terstruktur: kamus {pesan, baris} dengan baris pada
+// sumber gabungan; utama memetakannya ke berkas+baris asli.
+fungsi galat_baris(pesan, baris) {
+    lempar {"pesan": pesan, "baris": baris}
+}
+
+fungsi leks(sumber) {
+    isi token = []
+    isi i = 0
+    isi baris = 1
+    isi n = panjang(sumber)
+    selama i < n {
+        isi c = potong_teks(sumber, i, i + 1)
+        jika c == "\n" {
+            baris = baris + 1
+            i = i + 1
+        } kalau tidak jika c == " " atau c == "\t" atau
+                kode_byte(c) == 13 {
+            // Byte 13 (CR): bahasa ini tidak punya escape \r,
+            // escape tak dikenal menjadi hurufnya sendiri.
+            i = i + 1
+        } kalau tidak jika c == "/" dan
+                potong_teks(sumber, i, i + 2) == "//" {
+            selama i < n dan potong_teks(sumber, i, i + 1) != "\n" {
+                i = i + 1
+            }
+        } kalau tidak jika ada(SET_ANGKA, c) atau
+                (c == "." dan i + 1 < n dan
+                    ada(SET_ANGKA, potong_teks(sumber, i + 1, i + 2))) {
+            isi mulai = i
+            isi sudah_titik = salah
+            isi jalan = benar
+            selama jalan dan i < n {
+                isi h = potong_teks(sumber, i, i + 1)
+                jika ada(SET_ANGKA, h) {
+                    i = i + 1
+                } kalau tidak jika h == "." {
+                    jika sudah_titik {
+                        jalan = salah
+                    } kalau tidak {
+                        sudah_titik = benar
+                        i = i + 1
+                    }
+                } kalau tidak {
+                    jalan = salah
+                }
+            }
+            isi teks_angka = potong_teks(sumber, mulai, i)
+            tambah(token, ["angka", nilai_literal_angka(teks_angka),
+                baris])
+        } kalau tidak jika c == "\"" {
+            isi baris_mulai = baris
+            i = i + 1
+            isi bagian = []
+            isi selesai = salah
+            selama bukan selesai {
+                jika i >= n {
+                    galat_baris(
+                        "teks tidak ditutup dengan tanda kutip",
+                        baris_mulai)
+                }
+                isi ch = potong_teks(sumber, i, i + 1)
+                jika ch == "\"" {
+                    i = i + 1
+                    selesai = benar
+                } kalau tidak jika ch == "\n" {
+                    galat_baris("teks tidak boleh pindah baris",
+                        baris_mulai)
+                } kalau tidak jika ch == "\\" {
+                    i = i + 1
+                    jika i >= n {
+                        galat_baris("escape teks tidak lengkap",
+                            baris_mulai)
+                    }
+                    isi esc = potong_teks(sumber, i, i + 1)
+                    jika esc == "n" {
+                        tambah(bagian, "\n")
+                    } kalau tidak jika esc == "t" {
+                        tambah(bagian, "\t")
+                    } kalau tidak {
+                        // \" dan \\ menjadi dirinya; escape lain
+                        // juga menjadi huruf itu sendiri, persis
+                        // penyusun Python (termasuk \ diikuti
+                        // pindah baris menjadi pindah baris).
+                        tambah(bagian, esc)
+                    }
+                    i = i + 1
+                } kalau tidak {
+                    tambah(bagian, ch)
+                    i = i + 1
+                }
+            }
+            tambah(token, ["teks", gabung_teks(bagian, ""), baris_mulai])
+        } kalau tidak jika ada(SET_NAMA, c) {
+            isi mulai = i
+            selama i < n dan
+                    ada(SET_NAMA_ANGKA, potong_teks(sumber, i, i + 1)) {
+                i = i + 1
+            }
+            tambah(token, ["nama", potong_teks(sumber, mulai, i), baris])
+        } kalau tidak jika (c == "=" atau c == "!" atau c == "<" atau
+                c == ">") dan
+                ada(SIMBOL_DUA, potong_teks(sumber, i, i + 2)) {
+            tambah(token, ["simbol", potong_teks(sumber, i, i + 2), baris])
+            i = i + 2
+        } kalau tidak jika ada(SIMBOL_SATU, c) {
+            tambah(token, ["simbol", c, baris])
+            i = i + 1
+        } kalau tidak {
+            galat_baris("karakter tidak dikenal '" + c + "'", baris)
+        }
+    }
+    tambah(token, ["akhir", kosong, baris])
+    kembali token
+}
