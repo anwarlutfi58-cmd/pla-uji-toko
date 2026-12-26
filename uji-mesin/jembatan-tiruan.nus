@@ -1,0 +1,247 @@
+// Jembatan mentah tiruan untuk bukti mesin di komputer.
+// Setiap panggilan dicatat "JEMBATAN nama arg..." dan
+// jawabannya tetap menurut penanda pada paket, jalur, atau
+// alamat, sama persis dengan harness C pembanding
+// uji-mesin/harness_mesin_c.c. Hanya alat bukti, tidak
+// masuk APK; di APK nama mentah_* yang sama diisi panggilan
+// Android mentah tahap berikutnya.
+
+isi MOCK_WAKTU = 1000000
+isi MOCK_UKURAN = {"sebagian.apk": 5242880,
+                   "penuh.apk": 10485760}
+isi MOCK_URL = ""
+isi MOCK_POTONG = 0
+isi MOCK_SESI_BARU = salah
+isi MOCK_SIDIK =
+    "3C:F4:FF:F1:73:AF:5E:17:D9:F3:18:F3:B8:71:E0:56:" +
+    "22:7B:A1:CA:BA:54:3F:EF:25:E7:A3:51:E1:13:C2:8F"
+
+fungsi mock_catat(nama, args) {
+    isi bagian = ["JEMBATAN", nama]
+    untuk butir dalam args { tambah(bagian, teks(butir)) }
+    cetak(gabung_teks(bagian, " "))
+    kembali kosong
+}
+
+fungsi mentah_layar_lebar() {
+    mock_catat("mentah_layar_lebar", [])
+    kembali 1080
+}
+fungsi mentah_layar_tinggi() {
+    mock_catat("mentah_layar_tinggi", [])
+    kembali 2400
+}
+fungsi mentah_gambar_latar(r, g, b) {
+    mock_catat("mentah_gambar_latar", [r, g, b])
+    kembali kosong
+}
+fungsi mentah_gambar_kotak(x, y, l, t, r, g, b) {
+    mock_catat("mentah_gambar_kotak", [x, y, l, t, r, g, b])
+    kembali kosong
+}
+fungsi mentah_gambar_kotak_bulat(x, y, l, t, radius, r, g, b) {
+    mock_catat("mentah_gambar_kotak_bulat",
+               [x, y, l, t, radius, r, g, b])
+    kembali kosong
+}
+fungsi mentah_gambar_teks(x, y, ukuran, teks_gambar, r, g, b) {
+    mock_catat("mentah_gambar_teks",
+               [x, y, ukuran, teks_gambar, r, g, b])
+    kembali kosong
+}
+fungsi mentah_catat_tombol(x, y, l, t, label) {
+    mock_catat("mentah_catat_tombol", [x, y, l, t, label])
+    kembali kosong
+}
+fungsi mentah_catat_status(teks_status) {
+    mock_catat("mentah_catat_status", [teks_status])
+    kembali kosong
+}
+fungsi mentah_folder_aplikasi() {
+    mock_catat("mentah_folder_aplikasi", [])
+    kembali "."
+}
+fungsi mentah_abi() {
+    mock_catat("mentah_abi", [])
+    kembali "arm64-v8a"
+}
+fungsi mentah_sdk() {
+    mock_catat("mentah_sdk", [])
+    kembali 34
+}
+fungsi mentah_versi_terpasang(paket) {
+    mock_catat("mentah_versi_terpasang", [paket])
+    jika paket == "id.pla.manager" { kembali 100 }
+    jika paket == "id.pla.game" { kembali 200 }
+    jika paket == "id.pla.store" { kembali 300 }
+    kembali -1
+}
+fungsi mentah_nama_versi(paket) {
+    mock_catat("mentah_nama_versi", [paket])
+    jika paket == "id.pla.manager" { kembali "1.4.674" }
+    jika paket == "id.pla.game" { kembali "1.0.14" }
+    jika paket == "id.pla.store" { kembali "1.0.77" }
+    kembali ""
+}
+fungsi mentah_buka(paket) {
+    mock_catat("mentah_buka", [paket])
+    jika paket == "id.pla.manager" atau
+            paket == "id.pla.game" atau
+            paket == "id.pla.store" { kembali 1 }
+    kembali 0
+}
+fungsi mentah_lepas(paket, nama) {
+    mock_catat("mentah_lepas", [paket, nama])
+    jika mengandung(paket, "pending-gagal") {
+        kembali "status=gagal;sebab=PendingIntent gagal dibuat"
+    }
+    jika mengandung(paket, "pemasang-tidak-ada") {
+        kembali "status=gagal;sebab=PackageInstaller tidak ada"
+    }
+    kembali "status=ok"
+}
+fungsi mentah_info_apk(jalur) {
+    mock_catat("mentah_info_apk", [jalur])
+    jika mengandung(jalur, "pm-tidak-ada") {
+        kembali "galat=pm"
+    }
+    jika mengandung(jalur, "rusak") { kembali "galat=rusak" }
+    jika mengandung(jalur, "paket-beda") {
+        kembali "paket=id.pla.lain;versi=151;sidik=" +
+            MOCK_SIDIK
+    }
+    jika mengandung(jalur, "versi-rendah") {
+        kembali "paket=id.pla.manager;versi=100;sidik=" +
+            MOCK_SIDIK
+    }
+    jika mengandung(jalur, "versi-lama") {
+        kembali "paket=id.pla.manager;versi=99;sidik=" +
+            MOCK_SIDIK
+    }
+    jika mengandung(jalur, "sidik-campuran") {
+        kembali "paket=id.pla.manager;versi=151;sidik=" +
+            MOCK_SIDIK + ",AA:BB"
+    }
+    jika mengandung(jalur, "sidik-beda") {
+        kembali "paket=id.pla.manager;versi=151;sidik=AA:BB"
+    }
+    jika mengandung(jalur, "sidik-tidak-terbaca") {
+        kembali "paket=id.pla.manager;versi=151;" +
+            "sidik=@tidak_terbaca"
+    }
+    jika mengandung(jalur, "tanpa-sidik") {
+        kembali "paket=id.pla.manager;versi=151;sidik="
+    }
+    kembali "paket=id.pla.manager;versi=151;sidik=" +
+        MOCK_SIDIK
+}
+fungsi mentah_pasang_sesi(jalur, paket, nama, aksi, sumber) {
+    mock_catat("mentah_pasang_sesi",
+               [jalur, paket, nama, aksi, sumber])
+    jika mengandung(jalur, "sesi-gagal") {
+        kembali "status=gagal;sebab=sesi pemasangan gagal dibuat"
+    }
+    jika mengandung(jalur, "salin-gagal") {
+        kembali "status=gagal;sebab=berkas tidak tersalin ke sesi"
+    }
+    jika mengandung(jalur, "pemasang-tidak-ada") {
+        kembali "status=gagal;sebab=PackageInstaller tidak ada"
+    }
+    kembali "status=ok"
+}
+fungsi mentah_internet_ambil(url) {
+    mock_catat("mentah_internet_ambil", [url])
+    kembali baca_berkas("katalog-jaringan.json")
+}
+fungsi mentah_ukuran_berkas(jalur) {
+    mock_catat("mentah_ukuran_berkas", [jalur])
+    jika ada(MOCK_UKURAN, jalur) { kembali MOCK_UKURAN[jalur] }
+    kembali -1
+}
+fungsi mentah_sekarang_ms() {
+    mock_catat("mentah_sekarang_ms", [])
+    kembali MOCK_WAKTU
+}
+fungsi mentah_unduh_buka(url, rentang, batas_sambung,
+                          batas_baca) {
+    mock_catat("mentah_unduh_buka",
+               [url, rentang, batas_sambung, batas_baca])
+    MOCK_URL = url
+    MOCK_POTONG = 0
+    MOCK_SESI_BARU = benar
+    jika mengandung(url, "tidak-ada.apk") {
+        kembali "kode=404;total_sisa=-1"
+    }
+    jika mengandung(url, "lanjut.apk") dan
+            panjang(rentang) > 0 {
+        kembali "kode=206;total_sisa=5242880"
+    }
+    jika mengandung(url, "kosong.apk") {
+        kembali "kode=200;total_sisa=-1"
+    }
+    kembali "kode=200;total_sisa=10485760"
+}
+fungsi mentah_unduh_potongan(jalur, tambah) {
+    mock_catat("mentah_unduh_potongan", [jalur, tambah])
+    MOCK_WAKTU = MOCK_WAKTU + 5000
+    isi n = -1
+    jika mengandung(MOCK_URL, "putus.apk") {
+        jika MOCK_POTONG == 0 { n = 2621440 }
+        jika MOCK_POTONG == 1 { n = -2 }
+    } kalau tidak jika mengandung(MOCK_URL, "kosong.apk") {
+        n = -1
+    } kalau tidak jika mengandung(MOCK_URL, "lanjut.apk") dan
+            MOCK_POTONG == 0 {
+        n = 5242880
+    } kalau tidak jika MOCK_POTONG == 0 atau
+            MOCK_POTONG == 1 {
+        n = 5242880
+    }
+    MOCK_POTONG = MOCK_POTONG + 1
+    jika MOCK_SESI_BARU {
+        jika tambah == 0 { MOCK_UKURAN[jalur] = 0 }
+        MOCK_SESI_BARU = salah
+    }
+    jika n > 0 {
+        isi lama = 0
+        jika ada(MOCK_UKURAN, jalur) { lama = MOCK_UKURAN[jalur] }
+        MOCK_UKURAN[jalur] = lama + n
+    }
+    kembali n
+}
+fungsi mentah_unduh_tutup() {
+    mock_catat("mentah_unduh_tutup", [])
+    kembali kosong
+}
+fungsi mentah_notifikasi(id, kanal, nama_kanal, penting,
+                         judul, isi_notif, batas_ms) {
+    mock_catat("mentah_notifikasi",
+               [id, kanal, nama_kanal, penting, judul, isi_notif,
+                batas_ms])
+    jika mengandung(judul, "gagal") { kembali 0 }
+    kembali 1
+}
+fungsi mentah_notifikasi_hapus(id) {
+    mock_catat("mentah_notifikasi_hapus", [id])
+    kembali 1
+}
+fungsi mentah_jadwal_alarm(kode, mulai, jeda) {
+    mock_catat("mentah_jadwal_alarm", [kode, mulai, jeda])
+    kembali 1
+}
+fungsi mentah_umumkan(teks_umum) {
+    mock_catat("mentah_umumkan", [teks_umum])
+    kembali kosong
+}
+fungsi mentah_gambar_ulang() {
+    mock_catat("mentah_gambar_ulang", [])
+    kembali kosong
+}
+fungsi mentah_sinkron() {
+    mock_catat("mentah_sinkron", [])
+    kembali kosong
+}
+fungsi mentah_buka_konfirmasi() {
+    mock_catat("mentah_buka_konfirmasi", [])
+    kembali kosong
+}

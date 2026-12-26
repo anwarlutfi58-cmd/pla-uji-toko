@@ -1,0 +1,152 @@
+// Bagian: pintu host toko. Program toko memanggil nama
+// yang sama seperti sebelumnya, bytecode toko tidak berubah;
+// keputusan kini di mesin Nusantara, bukan mesin C. Layar,
+// gambar, dan label TalkBack diteruskan ke jembatan mentah.
+// Status unduhan memajukan satu langkah unduhan: di bukti
+// komputer itu penjadwal tentu pengganti utas latar, di APK
+// tahap berikutnya utas latar memanggil langkah yang sama.
+
+fungsi panggil_mesin(nama, args) {
+    isi bagian = ["HOST", nama]
+    untuk butir dalam args {
+        tambah(bagian, nilai_ke_teks(butir))
+    }
+    cetak(gabung_teks(bagian, " "))
+    jika nama == "layar_lebar" {
+        kembali nilai_angka(mentah_layar_lebar())
+    }
+    jika nama == "layar_tinggi" {
+        kembali nilai_angka(mentah_layar_tinggi())
+    }
+    jika nama == "gambar_latar" {
+        mentah_gambar_latar(arg_angka(args, 0),
+                            arg_angka(args, 1),
+                            arg_angka(args, 2))
+        kembali nilai_kosong()
+    }
+    jika nama == "gambar_kotak" {
+        mentah_gambar_kotak(arg_angka(args, 0),
+                            arg_angka(args, 1),
+                            arg_angka(args, 2),
+                            arg_angka(args, 3),
+                            arg_angka(args, 4),
+                            arg_angka(args, 5),
+                            arg_angka(args, 6))
+        kembali nilai_kosong()
+    }
+    jika nama == "gambar_kotak_bulat" {
+        mentah_gambar_kotak_bulat(arg_angka(args, 0),
+                                  arg_angka(args, 1),
+                                  arg_angka(args, 2),
+                                  arg_angka(args, 3),
+                                  arg_angka(args, 4),
+                                  arg_angka(args, 5),
+                                  arg_angka(args, 6),
+                                  arg_angka(args, 7))
+        kembali nilai_kosong()
+    }
+    jika nama == "gambar_teks" {
+        mentah_gambar_teks(arg_angka(args, 0),
+                           arg_angka(args, 1),
+                           arg_angka(args, 2),
+                           arg_teks(args, 3),
+                           arg_angka(args, 4),
+                           arg_angka(args, 5),
+                           arg_angka(args, 6))
+        kembali nilai_kosong()
+    }
+    jika nama == "catat_tombol" {
+        mentah_catat_tombol(arg_angka(args, 0),
+                            arg_angka(args, 1),
+                            arg_angka(args, 2),
+                            arg_angka(args, 3),
+                            arg_teks(args, 4))
+        kembali nilai_kosong()
+    }
+    jika nama == "catat_status" {
+        mentah_catat_status(arg_teks(args, 0))
+        kembali nilai_kosong()
+    }
+    jika nama == "folder_aplikasi" {
+        kembali nilai_teks(mentah_folder_aplikasi())
+    }
+    jika nama == "internet_ambil" {
+        kembali nilai_teks(
+            mentah_internet_ambil(arg_teks(args, 0)))
+    }
+    jika nama == "toko_abi" {
+        kembali nilai_teks(mesin_abi())
+    }
+    jika nama == "toko_versi_terpasang" {
+        kembali nilai_angka(
+            mesin_versi_terpasang(arg_teks(args, 0)))
+    }
+    jika nama == "toko_nama_versi" {
+        kembali nilai_teks(
+            mesin_nama_versi(arg_teks(args, 0)))
+    }
+    jika nama == "toko_buka" {
+        kembali nilai_angka(mesin_buka(arg_teks(args, 0)))
+    }
+    jika nama == "toko_lepas" {
+        kembali nilai_teks(mesin_lepas(arg_teks(args, 0),
+                                       arg_teks(args, 1)))
+    }
+    jika nama == "toko_pasang" {
+        kembali nilai_teks(mesin_pasang(arg_teks(args, 0),
+                                        arg_teks(args, 1),
+                                        arg_teks(args, 2),
+                                        arg_angka(args, 3)))
+    }
+    jika nama == "toko_status" {
+        kembali nilai_teks(mesin_status())
+    }
+    jika nama == "toko_unduh" {
+        kembali nilai_teks(mesin_unduh_mulai(
+            arg_teks(args, 0), arg_teks(args, 1)))
+    }
+    jika nama == "toko_unduh_status" {
+        mesin_unduh_langkah(5242880)
+        kembali nilai_teks(mesin_unduh_status())
+    }
+    jika nama == "toko_unduh_batal" {
+        kembali nilai_teks(mesin_unduh_batal())
+    }
+    jika nama == "toko_notifikasi" {
+        kembali nilai_angka(mesin_notifikasi(
+            arg_teks(args, 0), arg_teks(args, 1)))
+    }
+    jika nama == "toko_notifikasi_hapus" {
+        kembali nilai_angka(mesin_notifikasi_hapus())
+    }
+    jika nama == "toko_jadwal_periksa" {
+        kembali nilai_angka(mesin_jadwal_periksa())
+    }
+    // Nama mesin untuk penerima aksi dan bukti tahap ini.
+    jika nama == "mesin_periksa_latar" {
+        kembali nilai_angka(mesin_periksa_latar())
+    }
+    jika nama == "mesin_tangani_intent" {
+        kembali nilai_angka(mesin_tangani_intent(
+            arg_teks(args, 0), arg_teks(args, 1),
+            arg_teks(args, 2), arg_teks(args, 3),
+            arg_angka(args, 4), arg_teks(args, 5)))
+    }
+    jika nama == "mesin_katalog_simpan" {
+        kembali nilai_bool(
+            mesin_katalog_simpan(arg_teks(args, 0)))
+    }
+    jika nama == "mesin_katalog_baca" {
+        kembali nilai_teks(mesin_katalog_baca())
+    }
+    jika nama == "mesin_tombol_utama" {
+        kembali nilai_teks(mesin_tombol_utama(
+            arg_angka(args, 0), arg_angka(args, 1)))
+    }
+    kembali nilai_angka(0)
+}
+
+// Antarmuka VM Nusantara tahap 1, tidak berubah.
+fungsi panggil_tuan_rumah(nama, args) {
+    kembali panggil_mesin(nama, args)
+}

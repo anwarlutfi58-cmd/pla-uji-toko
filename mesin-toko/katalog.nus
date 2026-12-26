@@ -1,0 +1,48 @@
+// Bagian: simpanan katalog dan tanda notifikasi.
+// Jalur sama seperti program toko dan mesin C: berkas di
+// folder aplikasi. Katalog yang sah dan berisi aplikasi
+// disimpan; yang rusak atau kosong tidak menimpa simpanan.
+
+fungsi mesin_jalur_katalog() {
+    isi folder = mentah_folder_aplikasi()
+    jika panjang(folder) == 0 {
+        kembali "katalog-tersimpan.json"
+    }
+    kembali folder + "/katalog-tersimpan.json"
+}
+
+fungsi mesin_jalur_tanda() {
+    isi folder = mentah_folder_aplikasi()
+    jika panjang(folder) == 0 {
+        kembali "tanda-notifikasi.txt"
+    }
+    kembali folder + "/tanda-notifikasi.txt"
+}
+
+fungsi mesin_katalog_sah(teks_json) {
+    jika panjang(teks_json) == 0 { kembali salah }
+    isi katalog = json_urai(teks_json)
+    jika katalog == kosong { kembali salah }
+    jika bukan ada(katalog, "aplikasi") { kembali salah }
+    jika panjang(katalog.aplikasi) == 0 { kembali salah }
+    kembali benar
+}
+
+fungsi mesin_katalog_simpan(teks_json) {
+    jika bukan mesin_katalog_sah(teks_json) {
+        kembali salah
+    }
+    kembali tulis_berkas(mesin_jalur_katalog(), teks_json)
+}
+
+fungsi mesin_katalog_baca() {
+    kembali baca_berkas(mesin_jalur_katalog())
+}
+
+fungsi mesin_tanda_baca() {
+    kembali baca_berkas(mesin_jalur_tanda())
+}
+
+fungsi mesin_tanda_tulis(tanda) {
+    kembali tulis_berkas(mesin_jalur_tanda(), tanda)
+}

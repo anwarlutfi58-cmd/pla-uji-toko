@@ -1,0 +1,86 @@
+// Mesin tuan rumah toko Bahasa Nusantara, tahap 2.
+// Bagian: tetapan dan keadaan bersama. Logika di folder ini
+// menggantikan keputusan mesin C jalur_toko.h; yang tersisa
+// di jembatan Android hanya panggilan mentah satu-satu:
+// layar dan gambar, label TalkBack, folder aplikasi, versi
+// terpasang, jaringan ambil, potongan unduhan, sesi pasang,
+// lepas, buka, notifikasi, alarm, jam, gambar ulang, umumkan.
+// Isi hanya kebutuhan toko.
+
+isi MESIN_SIDIK_RESMI =
+    "3C:F4:FF:F1:73:AF:5E:17:D9:F3:18:F3:B8:71:E0:56:" +
+    "22:7B:A1:CA:BA:54:3F:EF:25:E7:A3:51:E1:13:C2:8F"
+isi MESIN_ID_NOTIFIKASI = 7701
+isi MESIN_BATAS_NOTIFIKASI_MS = 600000
+isi MESIN_JEDA_PERIKSA_MS = 43200000
+isi MESIN_URL_KATALOG =
+    "https://raw.githubusercontent.com/anwarlutfi58-cmd/" +
+    "pla-store/main/katalog.json"
+
+// Status pasang/lepas terakhir dan pengumuman tertunda,
+// sama seperti toko_status_teks dan toko_umum_teks di C.
+isi MESIN_STATUS = ""
+isi MESIN_STATUS_BERUBAH = salah
+isi MESIN_UMUM = ""
+isi MESIN_UMUM_TERTUNDA = salah
+
+fungsi mesin_atur_status(teks_status) {
+    MESIN_STATUS = teks_status
+    MESIN_STATUS_BERUBAH = benar
+    kembali kosong
+}
+
+fungsi mesin_umumkan_nanti(teks_umum) {
+    MESIN_UMUM = teks_umum
+    MESIN_UMUM_TERTUNDA = benar
+    mentah_umumkan(teks_umum)
+    kembali kosong
+}
+
+// Bersihkan pemisah status, sama seperti hp_bersih di C:
+// titik koma, sama dengan, baris baru, tab menjadi spasi.
+fungsi mesin_bersih(sumber) {
+    isi hasil = ""
+    isi i = 0
+    selama i < panjang(sumber) {
+        isi c = potong_teks(sumber, i, i + 1)
+        jika c == ";" atau c == "=" atau c == "\n" atau
+                c == HURUF_BYTE[13] atau c == HURUF_BYTE[9] {
+            c = " "
+        }
+        hasil = hasil + c
+        i = i + 1
+    }
+    kembali hasil
+}
+
+fungsi mesin_status_gagal(sebab) {
+    isi bersih = mesin_bersih(sebab)
+    jika panjang(bersih) == 0 { bersih = "tidak diketahui" }
+    kembali "status=gagal;sebab=" + bersih
+}
+
+// Nilai satu kunci dari teks "kunci=nilai;kunci=nilai".
+fungsi mesin_nilai_status(teks_status, kunci) {
+    untuk potong dalam pisah_teks(teks_status, ";") {
+        isi bagian = pisah_teks(potong, "=")
+        jika panjang(bagian) >= 2 dan bagian[0] == kunci {
+            kembali bagian[1]
+        }
+    }
+    kembali ""
+}
+
+fungsi mesin_nama_tampil(nama, paket) {
+    jika panjang(nama) > 0 { kembali nama }
+    kembali paket
+}
+
+// Tombol utama dari versi terpasang dan versi katalog.
+fungsi mesin_tombol_utama(terpasang, versi_katalog) {
+    jika terpasang < 0 { kembali "Instal aplikasi" }
+    jika versi_katalog > terpasang {
+        kembali "Perbarui aplikasi"
+    }
+    kembali "Buka"
+}

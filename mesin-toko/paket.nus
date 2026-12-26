@@ -1,0 +1,126 @@
+// Bagian: paket terpasang, buka, lepas, verifikasi APK,
+// dan pemasangan satu pencet. Keputusan dan teks status
+// sama seperti jalur_toko.h; jembatan mentah hanya membaca
+// info APK, membaca versi, membuka, melepas, dan menjalankan
+// sesi pemasangan sistem.
+
+fungsi mesin_versi_terpasang(paket) {
+    jika panjang(paket) == 0 { kembali -1 }
+    kembali mentah_versi_terpasang(paket)
+}
+
+fungsi mesin_nama_versi(paket) {
+    jika panjang(paket) == 0 { kembali "" }
+    kembali mentah_nama_versi(paket)
+}
+
+fungsi mesin_abi() {
+    kembali mentah_abi()
+}
+
+fungsi mesin_buka(paket) {
+    jika panjang(paket) == 0 { kembali 0 }
+    kembali mentah_buka(paket)
+}
+
+fungsi mesin_lepas(paket, nama) {
+    jika panjang(paket) == 0 {
+        kembali mesin_status_gagal("paket kosong")
+    }
+    isi hasil = mentah_lepas(paket, nama)
+    jika mengandung(hasil, "status=gagal") {
+        kembali mesin_status_gagal(
+            mesin_nilai_status(hasil, "sebab"))
+    }
+    mesin_atur_status("Menghapus " +
+        mesin_nama_tampil(nama, paket) +
+        ": menunggu persetujuan di layar sistem")
+    kembali "status=ok;keadaan=menunggu_sistem"
+}
+
+// Periksa APK sebelum pasang. Urutan penolakan dan teks
+// sebab sama persis mesin C: pengelola paket, berkas rusak,
+// paket tidak cocok, versi di bawah katalog, versi di bawah
+// terpasang, penandatangan tidak terbaca, tanpa
+// penandatangan, sidik jari bukan kunci PLA resmi.
+// Kembali [versi_apk, sebab]; versi -1 berarti ditolak.
+fungsi mesin_periksa_apk(jalur, paket, versi_min) {
+    isi info = mentah_info_apk(jalur)
+    isi galat = mesin_nilai_status(info, "galat")
+    jika galat == "pm" {
+        kembali [-1, "PackageManager tidak ada"]
+    }
+    jika galat != "" {
+        kembali [-1, "berkas APK tidak terbaca atau rusak"]
+    }
+    isi paket_apk = mesin_nilai_status(info, "paket")
+    jika paket_apk != paket {
+        kembali [-1,
+            "nama paket APK tidak cocok dengan katalog"]
+    }
+    isi versi_apk = angka(mesin_nilai_status(info, "versi"))
+    jika versi_apk < versi_min {
+        kembali [-1,
+            "versi APK lebih rendah dari katalog, ditolak"]
+    }
+    isi terpasang = mesin_versi_terpasang(paket)
+    jika terpasang >= 0 dan versi_apk < terpasang {
+        kembali [-1, "versi APK lebih rendah dari yang " +
+            "terpasang, ditolak"]
+    }
+    isi sidik_semua = mesin_nilai_status(info, "sidik")
+    jika sidik_semua == "@tidak_terbaca" {
+        kembali [-1,
+            "penandatangan APK tidak terbaca, ditolak"]
+    }
+    jika panjang(sidik_semua) == 0 {
+        kembali [-1, "APK tanpa penandatangan, ditolak"]
+    }
+    untuk sidik dalam pisah_teks(sidik_semua, ",") {
+        jika sidik != MESIN_SIDIK_RESMI {
+            kembali [-1, "sidik jari penandatangan bukan " +
+                "kunci PLA resmi, ditolak sebelum dipasang"]
+        }
+    }
+    kembali [versi_apk, ""]
+}
+
+fungsi mesin_pasang(jalur, paket, nama, versi_min) {
+    jika panjang(jalur) == 0 atau panjang(paket) == 0 {
+        kembali mesin_status_gagal("jalur atau paket kosong")
+    }
+    isi periksa = mesin_periksa_apk(jalur, paket, versi_min)
+    jika periksa[0] < 0 {
+        isi pesan = "Pemasangan ditolak: " + periksa[1]
+        mesin_atur_status(pesan)
+        mesin_umumkan_nanti(pesan)
+        kembali mesin_status_gagal(periksa[1])
+    }
+    // Satu pencet: Android 12 ke atas meminta tanpa aksi
+    // pengguna lagi, Android 13 ke atas sumber toko.
+    isi sdk = mentah_sdk()
+    isi aksi_pengguna = -1
+    isi sumber_paket = -1
+    jika sdk >= 31 { aksi_pengguna = 2 }
+    jika sdk >= 33 { sumber_paket = 2 }
+    isi hasil = mentah_pasang_sesi(jalur, paket, nama,
+                                   aksi_pengguna,
+                                   sumber_paket)
+    jika mengandung(hasil, "status=gagal") {
+        isi sebab = mesin_nilai_status(hasil, "sebab")
+        jika sebab == "berkas tidak tersalin ke sesi" {
+            mesin_atur_status("Pemasangan " +
+                mesin_nama_tampil(nama, paket) +
+                " gagal: berkas tidak tersalin ke sesi sistem")
+        }
+        kembali mesin_status_gagal(sebab)
+    }
+    mesin_atur_status("Memasang " +
+        mesin_nama_tampil(nama, paket) +
+        ", tunggu sampai selesai")
+    kembali "status=ok;keadaan=memasang"
+}
+
+fungsi mesin_status() {
+    kembali MESIN_STATUS
+}

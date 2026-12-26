@@ -1,0 +1,26 @@
+// Bagian: notifikasi pembaruan cerdas dan jadwal periksa.
+// Keputusan sama seperti mesin C: satu id tetap, kanal
+// pla_pembaruan, hilang sendiri 10 menit, ketuk membuka
+// aplikasi, alarm tidak persis tiap 12 jam mulai 12 jam
+// dari sekarang. Jembatan mentah hanya memasang dan
+// menghapus notifikasi serta memasang alarm sistem.
+
+fungsi mesin_notifikasi(judul, isi_notif) {
+    isi judul_pakai = judul
+    jika panjang(judul_pakai) == 0 {
+        judul_pakai = "Pembaruan tersedia"
+    }
+    kembali mentah_notifikasi(MESIN_ID_NOTIFIKASI,
+        "pla_pembaruan", "Pembaruan aplikasi", 3,
+        judul_pakai, isi_notif, MESIN_BATAS_NOTIFIKASI_MS)
+}
+
+fungsi mesin_notifikasi_hapus() {
+    kembali mentah_notifikasi_hapus(MESIN_ID_NOTIFIKASI)
+}
+
+fungsi mesin_jadwal_periksa() {
+    isi mulai = mentah_sekarang_ms() + MESIN_JEDA_PERIKSA_MS
+    kembali mentah_jadwal_alarm(7703, mulai,
+                                MESIN_JEDA_PERIKSA_MS)
+}

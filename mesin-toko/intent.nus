@@ -1,0 +1,72 @@
+// Bagian: penerima aksi toko. Keputusan dan teks sama
+// seperti toko_tangani_intent mesin C: hidup ulang HP
+// menjadwalkan periksa, alarm periksa memeriksa katalog
+// lalu menjadwalkan lagi, status menunggu persetujuan
+// membuka satu konfirmasi sistem, status akhir diumumkan
+// TalkBack dan layar digambar ulang. Jembatan mentah hanya
+// membuka konfirmasi sistem dan menjadwalkan sinkron layar.
+
+fungsi mesin_sebab_status(status) {
+    jika status == 3 { kembali "dibatalkan pengguna" }
+    jika status == 2 { kembali "diblokir sistem" }
+    jika status == 5 {
+        kembali "konflik tanda tangan berbeda"
+    }
+    jika status == 7 {
+        kembali "tidak kompatibel dengan HP ini"
+    }
+    jika status == 4 { kembali "berkas APK tidak valid" }
+    jika status == 6 { kembali "penyimpanan tidak cukup" }
+    jika status == 8 { kembali "waktu pemasangan habis" }
+    kembali "gagal"
+}
+
+// Kembali 1 bila intent ini urusan toko, 0 bila bukan.
+fungsi mesin_tangani_intent(aksi_intent, aksi_toko, paket,
+                            nama, status, pesan_sistem) {
+    jika mengandung(aksi_intent, "BOOT_COMPLETED") {
+        mesin_jadwal_periksa()
+        kembali 1
+    }
+    jika bukan mengandung(aksi_intent, ".STATUS_TOKO") {
+        kembali 0
+    }
+    jika aksi_toko == "periksa_toko" {
+        mesin_periksa_latar()
+        mesin_jadwal_periksa()
+        kembali 1
+    }
+    jika status == -999 { kembali 1 }
+    isi tampil = mesin_nama_tampil(nama, paket)
+    jika status == -1 {
+        isi kata = "Memasang"
+        jika aksi_toko == "lepas" { kata = "Menghapus" }
+        isi pesan = kata + " " + tampil +
+            ": menunggu persetujuan di layar sistem"
+        mesin_atur_status(pesan)
+        mesin_umumkan_nanti(pesan)
+        mentah_sinkron()
+        mentah_buka_konfirmasi()
+        kembali 1
+    }
+    isi pesan_akhir = ""
+    jika status == 0 {
+        jika aksi_toko == "lepas" {
+            pesan_akhir = tampil + " selesai dihapus"
+        } kalau tidak {
+            pesan_akhir = tampil + " berhasil terpasang"
+        }
+    } kalau tidak {
+        isi kata_gagal = "gagal dipasang"
+        jika aksi_toko == "lepas" {
+            kata_gagal = "gagal dihapus"
+        }
+        pesan_akhir = tampil + " " + kata_gagal + " " +
+            mesin_sebab_status(status) + ". " + pesan_sistem
+    }
+    mesin_atur_status(pesan_akhir)
+    mesin_umumkan_nanti(pesan_akhir)
+    mentah_sinkron()
+    mentah_gambar_ulang()
+    kembali 1
+}

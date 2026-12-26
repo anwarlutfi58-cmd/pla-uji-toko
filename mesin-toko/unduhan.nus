@@ -1,0 +1,199 @@
+// Bagian: keadaan unduhan persen, Batal sungguhan, dan
+// lanjut sesudah putus. Keputusan sama seperti mesin C:
+// hanya alamat GitHub resmi PLA, rentang lanjut bila ada
+// berkas sebagian, kode 206 berarti lanjut diterima, kode
+// 2xx lain mulai dari awal, kode lain gagal dengan sebab,
+// pengumuman hanya tiap kelipatan 25 persen, gambar ulang
+// paling sering tiap 500 milidetik. Jembatan mentah hanya
+// membuka sambungan, memindah satu potongan byte ke berkas
+// tujuan, menutup, membaca ukuran berkas, dan jam.
+
+isi UNDUH_BERJALAN = salah
+isi UNDUH_BATAL = salah
+isi UNDUH_SELESAI = 0
+isi UNDUH_BYTE = 0
+isi UNDUH_TOTAL = -1
+isi UNDUH_MULAI_MS = 0
+isi UNDUH_URL = ""
+isi UNDUH_JALUR = ""
+isi UNDUH_SEBAB = ""
+isi UNDUH_LANJUT = salah
+isi UNDUH_PERSEN_UMUM = -1
+isi UNDUH_GAMBAR_MS = 0
+
+fungsi mesin_unduh_url_resmi(url) {
+    jika mulai_dengan(url,
+            "https://github.com/anwarlutfi58-cmd/") {
+        kembali benar
+    }
+    kembali mulai_dengan(url,
+        "https://raw.githubusercontent.com/anwarlutfi58-cmd/")
+}
+
+fungsi mesin_unduh_mulai(url, jalur) {
+    jika panjang(url) == 0 atau panjang(jalur) == 0 {
+        kembali mesin_status_gagal("url atau jalur kosong")
+    }
+    jika UNDUH_BERJALAN {
+        kembali mesin_status_gagal(
+            "unduhan lain sedang berjalan")
+    }
+    jika bukan mesin_unduh_url_resmi(url) {
+        kembali mesin_status_gagal(
+            "alamat unduhan bukan GitHub resmi PLA")
+    }
+    UNDUH_BATAL = salah
+    UNDUH_SELESAI = 0
+    UNDUH_BYTE = 0
+    UNDUH_TOTAL = -1
+    UNDUH_URL = url
+    UNDUH_JALUR = jalur
+    UNDUH_SEBAB = ""
+    UNDUH_LANJUT = salah
+    UNDUH_PERSEN_UMUM = -1
+    UNDUH_GAMBAR_MS = 0
+    UNDUH_MULAI_MS = mentah_sekarang_ms()
+    isi sudah_ada = mentah_ukuran_berkas(jalur)
+    jika sudah_ada < 0 { sudah_ada = 0 }
+    isi rentang = ""
+    jika sudah_ada > 0 {
+        rentang = "bytes=" + teks(sudah_ada) + "-"
+    }
+    isi buka = mentah_unduh_buka(url, rentang, 15000, 30000)
+    isi kode = angka(mesin_nilai_status(buka, "kode"))
+    jika kode == 206 dan sudah_ada > 0 {
+        UNDUH_LANJUT = benar
+    } kalau tidak jika kode >= 200 dan kode < 300 {
+        sudah_ada = 0
+        UNDUH_LANJUT = salah
+    } kalau tidak {
+        UNDUH_SEBAB = "server menjawab kode " + teks(kode)
+        UNDUH_SELESAI = 2
+        UNDUH_BERJALAN = salah
+        mentah_unduh_tutup()
+        kembali "status=ok;keadaan=mengunduh"
+    }
+    isi sisa_total = angka(
+        mesin_nilai_status(buka, "total_sisa"))
+    jika sisa_total > 0 {
+        UNDUH_TOTAL = sudah_ada + sisa_total
+    } kalau tidak {
+        UNDUH_TOTAL = -1
+    }
+    UNDUH_BYTE = sudah_ada
+    UNDUH_BERJALAN = benar
+    kembali "status=ok;keadaan=mengunduh"
+}
+
+// Satu langkah utas unduhan: pindah potongan sampai batas
+// byte langkah tercapai, selesai, gagal, atau dibatalkan.
+// Batal diperiksa sebelum tiap potongan, sama seperti C.
+fungsi mesin_unduh_langkah(batas_byte) {
+    jika bukan UNDUH_BERJALAN { kembali mesin_unduh_keadaan() }
+    isi terbaca = 0
+    isi berhenti_langkah = salah
+    selama bukan berhenti_langkah {
+        jika UNDUH_BATAL {
+            UNDUH_SELESAI = 3
+            berhenti_langkah = benar
+        } kalau tidak {
+            isi tambah = 0
+            jika UNDUH_LANJUT { tambah = 1 }
+            isi n = mentah_unduh_potongan(UNDUH_JALUR, tambah)
+            jika n == -2 {
+                UNDUH_SELESAI = 2
+                UNDUH_SEBAB = "sambungan putus di tengah " +
+                    "unduhan; tekan lagi untuk melanjutkan"
+                berhenti_langkah = benar
+            } kalau tidak jika n < 0 {
+                UNDUH_SELESAI = 1
+                berhenti_langkah = benar
+            } kalau tidak jika n > 0 {
+                UNDUH_BYTE = UNDUH_BYTE + n
+                terbaca = terbaca + n
+                isi sekarang = mentah_sekarang_ms()
+                jika sekarang - UNDUH_GAMBAR_MS >= 500 {
+                    UNDUH_GAMBAR_MS = sekarang
+                    mentah_gambar_ulang()
+                }
+                jika UNDUH_TOTAL > 0 {
+                    isi persen = lantai(UNDUH_BYTE * 100 /
+                                        UNDUH_TOTAL)
+                    jika persen >= UNDUH_PERSEN_UMUM + 25 dan
+                            persen < 100 {
+                        UNDUH_PERSEN_UMUM = persen
+                        mesin_umumkan_nanti("Mengunduh " +
+                            teks(persen) + " persen")
+                    }
+                }
+                jika terbaca >= batas_byte {
+                    jika UNDUH_TOTAL > 0 dan
+                            UNDUH_BYTE >= UNDUH_TOTAL {
+                        // Satu bacaan lagi memastikan ujung.
+                        isi akhir = mentah_unduh_potongan(
+                            UNDUH_JALUR, tambah)
+                        jika akhir == -2 {
+                            UNDUH_SELESAI = 2
+                            UNDUH_SEBAB = "sambungan putus " +
+                                "di tengah unduhan; tekan " +
+                                "lagi untuk melanjutkan"
+                        } kalau tidak jika akhir < 0 {
+                            UNDUH_SELESAI = 1
+                        } kalau tidak {
+                            UNDUH_BYTE = UNDUH_BYTE + akhir
+                        }
+                    }
+                    berhenti_langkah = benar
+                }
+            }
+        }
+    }
+    jika UNDUH_SELESAI != 0 {
+        UNDUH_BERJALAN = salah
+        mentah_unduh_tutup()
+        mentah_gambar_ulang()
+    }
+    kembali mesin_unduh_keadaan()
+}
+
+fungsi mesin_unduh_keadaan() {
+    jika UNDUH_BERJALAN { kembali "mengunduh" }
+    jika UNDUH_SELESAI == 1 { kembali "selesai" }
+    jika UNDUH_SELESAI == 3 { kembali "dibatalkan" }
+    jika UNDUH_SELESAI == 2 { kembali "gagal" }
+    kembali "diam"
+}
+
+fungsi mesin_unduh_status() {
+    isi lewat = 0
+    jika UNDUH_MULAI_MS != 0 {
+        lewat = mentah_sekarang_ms() - UNDUH_MULAI_MS
+    }
+    isi kecepatan = 0
+    jika lewat > 0 {
+        kecepatan = lantai(UNDUH_BYTE * 1000 / lewat)
+    }
+    isi sisa = -1
+    jika UNDUH_TOTAL > UNDUH_BYTE dan kecepatan > 0 {
+        sisa = lantai((UNDUH_TOTAL - UNDUH_BYTE) / kecepatan)
+    }
+    isi persen = -1
+    jika UNDUH_TOTAL > 0 {
+        persen = lantai(UNDUH_BYTE * 100 / UNDUH_TOTAL)
+    }
+    kembali "status=ok;keadaan=" + mesin_unduh_keadaan() +
+        ";persen=" + teks(persen) +
+        ";byte=" + teks(UNDUH_BYTE) +
+        ";total=" + teks(UNDUH_TOTAL) +
+        ";kecepatan=" + teks(kecepatan) +
+        ";sisa_detik=" + teks(sisa) +
+        ";sebab=" + mesin_bersih(UNDUH_SEBAB)
+}
+
+fungsi mesin_unduh_batal() {
+    jika UNDUH_BERJALAN {
+        UNDUH_BATAL = benar
+        kembali "status=ok;keadaan=membatalkan"
+    }
+    kembali "status=ok;keadaan=diam"
+}

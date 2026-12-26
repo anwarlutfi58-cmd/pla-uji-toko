@@ -41,24 +41,100 @@ yang sama dan tuan rumah tiruan yang sama:
 APK uji-v0.6, PLA Store resmi, dan katalog tidak diubah
 pada tahap ini.
 
-## Tahap 2 — Mesin tuan rumah toko di Nusantara
+## Tahap 2 — Mesin tuan rumah toko di Nusantara (terbukti 26 Des 2026)
 
-Logika mesin toko (keadaan unduhan, keputusan verifikasi
-sidik jari/paket/versi, tanda notifikasi sekali, jadwal
-periksa, katalog tersimpan) ditulis Nusantara. Jembatan
-Android disisakan seminimal mungkin dan disebut jujur:
-hanya panggilan mentah layar/gambar/label TalkBack,
-jaringan, PackageInstaller, notifikasi, folder aplikasi,
-versi terpasang. Isi hanya kebutuhan toko, tanpa kamera,
-mikrofon, sensor, Bluetooth, equalizer.
+Folder `mesin-toko/`, 9 berkas pendek, 773 baris: keadaan
+dan tetapan, paket dan verifikasi, unduhan, notifikasi dan
+jadwal, katalog tersimpan, pemeriksaan latar, intent,
+pintu host, penggabung. Keputusan dan teks status sama
+seperti mesin C `jalur_toko.h`:
+
+- Unduhan: hanya alamat GitHub resmi PLA, persen/byte/
+  kecepatan/sisa detik, Batal sungguhan diperiksa sebelum
+  tiap potongan, lanjut sesudah putus dengan rentang
+  (kode 206 lanjut, kode 2xx lain mulai dari awal, kode
+  lain gagal dengan sebab), pengumuman TalkBack hanya
+  tiap kelipatan 25 persen, gambar ulang tiap 500 ms.
+- Verifikasi sebelum pasang, urutan penolakan sama:
+  pengelola paket tidak ada, berkas rusak, paket tidak
+  cocok katalog, versi di bawah katalog, versi di bawah
+  terpasang, penandatangan tidak terbaca, tanpa
+  penandatangan, sidik jari bukan kunci PLA resmi yang
+  dipaku sebagai tetapan. Satu pencet: Android 12 ke atas
+  tanpa aksi pengguna lagi, Android 13 ke atas sumber toko.
+- Tombol Instal aplikasi/Perbarui aplikasi/Buka dan Lepas
+  aplikasi dari versi terpasang melawan versi katalog.
+- Notifikasi pembaruan satu id tetap, hilang sendiri
+  10 menit, ketuk membuka aplikasi; tanda gabungan paket
+  dan versi membuat pembaruan yang sama diberitahukan
+  sekali saja, tanda hanya ditulis sesudah notifikasi
+  berhasil. Alarm periksa tidak persis tiap 12 jam,
+  pemeriksaan latar mengurai katalog dengan pengurai JSON
+  sendiri dan hanya memberitahu pembaruan sungguhan.
+- Katalog tersimpan: yang sah dan berisi aplikasi disimpan
+  di folder aplikasi, yang rusak/kosong tidak menimpa.
+- Intent: hidup ulang HP menjadwalkan periksa, alarm
+  memeriksa lalu menjadwalkan lagi, menunggu persetujuan
+  membuka satu konfirmasi sistem, status akhir pasang/
+  lepas diumumkan dengan sebab yang sama seperti C.
+
+Jembatan Android yang tersisa, disebut jujur satu-satu,
+hanya panggilan mentah tanpa keputusan: ukuran layar;
+gambar latar/kotak/kotak bulat/teks; catat tombol dan
+status untuk label TalkBack; folder aplikasi; ABI dan SDK
+HP; versi dan nama versi terpasang; buka aplikasi; lepas
+lewat pemasang sistem; baca info APK (paket, versi, sidik
+jari penandatangan); sesi pemasangan sistem; ambil teks
+jaringan; ukuran berkas; jam milidetik; buka sambungan
+unduhan, pindah satu potongan byte ke berkas tujuan,
+tutup sambungan; pasang/hapus notifikasi; pasang alarm;
+umumkan TalkBack; gambar ulang; sinkron layar; buka
+konfirmasi sistem. Byte unduhan dan berkas APK tidak
+melewati teks Nusantara; yang memutuskan tetap mesin.
+
+Bukti `uji-mesin/bangun-uji-mesin.py`. Pembandingnya
+harness C yang keputusannya disalin dari `jalur_toko.h`
+dan jembatan mentah tiruannya sama persis dengan
+`uji-mesin/jembatan-tiruan.nus`; mesin C Android sungguhan
+tidak bisa jalan di komputer desktop karena JNI, jadi
+yang dibandingkan adalah dua pelaksanaan keputusan yang
+sama, bukan APK di HP.
+
+- Runtime-mesin dikompilasi penyusun Nusantara identik
+  byte demi byte dengan benih Python (63.281 byte).
+- Bytecode PlaUjiToko dikompilasi ulang identik dengan
+  yang di APK uji-v0.6, tampilan/label/urutan tidak berubah.
+- Skenario toko penuh, katalog tiruan 11 aplikasi: utama,
+  Segarkan, kelompok, rincian, Perbarui, unduhan 50 persen,
+  Batal, Coba lagi, pasang, Tentang, Baca selengkapnya,
+  Kembali, Lepas: 855 baris keluaran identik termasuk
+  catatan HOST dan JEMBATAN, berkas katalog tersimpan dan
+  tanda notifikasi sama persis. Waktu komputer: mesin C
+  0,01 detik, mesin Nusantara 0,42 detik, masih ditafsirkan
+  VM C desktop sebagai benih jujur.
+- Skenario mesin: semua penolakan verifikasi, unduhan
+  lanjut/abaikan rentang/kode 404/putus/kosong/Batal,
+  notifikasi dan jadwal, katalog simpan rusak/sah,
+  periksa latar sekali saja, intent hidup ulang/menunggu/
+  sukses/semua sebab gagal: 320 baris keluaran identik.
+- Isi mesin hanya kebutuhan toko, tanpa kata terlarang
+  pada pemindaian sumber.
+- Bukti tahap 1 tetap lulus sesudah tahap ini.
+
+APK di menu 7 tetap uji-v0.6 yang sama, PLA Store resmi
+dan katalog tidak diubah pada tahap ini. Belum ada APK
+baru dan belum diklaim selesai.
 
 ## Tahap 3 — Jalan di APK tanpa runtime C
 
 Penyusun Nusantara ke DEX ditulis Nusantara sendiri
-(menggantikan pembuat DEX Python), lalu program toko +
-mesin tuan rumah dikompilasi ke DEX. APK uji baru tanpa
-pustaka asli C, izin 7 seperlunya, struktur standar rapi
-Play Protect, tanda tangan kunci PLA resmi, satu artefak
-menu 7. Dibuktikan di harness komputer dulu, lalu Bos
-menguji di HP. PLA Store resmi tidak diganti sebelum Bos
-menyatakan beres.
+(menggantikan pembuat DEX Python), lalu program toko,
+VM Nusantara, dan mesin tuan rumah dikompilasi ke DEX
+dengan jembatan mentah Android di atas diisi panggilan
+sistem sungguhan dan utas latar unduhan/periksa memanggil
+langkah mesin yang sama. APK uji baru tanpa pustaka asli
+C, izin 7 seperlunya, struktur standar rapi Play Protect,
+tanda tangan kunci PLA resmi, satu artefak menu 7,
+bytecode dan tampilan toko tidak berubah. Dibuktikan di
+harness komputer dulu, lalu Bos menguji di HP. PLA Store
+resmi tidak diganti sebelum Bos menyatakan beres.

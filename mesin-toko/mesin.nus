@@ -1,0 +1,13 @@
+// Mesin tuan rumah toko Bahasa Nusantara, tahap 2.
+// Berkas pendek per bagian; urutan masukkan di bawah.
+// Jembatan mentah Android disediakan berkas lain dengan
+// nama mentah_* yang sama: di bukti komputer jembatan
+// tiruan, di APK tahap berikutnya panggilan Android mentah.
+masukkan "keadaan.nus"
+masukkan "paket.nus"
+masukkan "unduhan.nus"
+masukkan "notifikasi.nus"
+masukkan "katalog.nus"
+masukkan "latar.nus"
+masukkan "intent.nus"
+masukkan "pintu.nus"

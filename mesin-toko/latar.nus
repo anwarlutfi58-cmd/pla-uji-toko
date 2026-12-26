@@ -1,0 +1,51 @@
+// Bagian: pemeriksaan katalog di latar. Keputusan sama
+// seperti utas periksa mesin C: ambil katalog resmi, cari
+// aplikasi terpasang yang versi katalog terbesarnya lebih
+// baru, beritahu sekali per tanda gabungan paket dan versi,
+// tanda hanya ditulis sesudah notifikasi berhasil dipasang.
+// Penguraian katalog memakai pengurai JSON sendiri, bukan
+// pemindaian teks seperti C, hasilnya sama untuk katalog sah.
+
+fungsi mesin_periksa_latar() {
+    isi teks_json = mentah_internet_ambil(MESIN_URL_KATALOG)
+    jika bukan mesin_katalog_sah(teks_json) { kembali -1 }
+    isi katalog = json_urai(teks_json)
+    isi tanda_baru = ""
+    isi jumlah = 0
+    untuk a dalam katalog.aplikasi {
+        isi versi_katalog = -1
+        untuk v dalam a.varian {
+            jika v.versionCode > versi_katalog {
+                versi_katalog = v.versionCode
+            }
+        }
+        jika versi_katalog >= 0 {
+            isi terpasang = mesin_versi_terpasang(a.package)
+            jika terpasang >= 0 dan
+                    versi_katalog > terpasang {
+                jumlah = jumlah + 1
+                tanda_baru = tanda_baru + a.package + "=" +
+                    teks(versi_katalog) + ";"
+            }
+        }
+    }
+    jika jumlah == 0 { kembali 0 }
+    isi jalur_tanda = mesin_jalur_tanda()
+    jika baca_berkas(jalur_tanda) == tanda_baru {
+        kembali jumlah
+    }
+    isi isi_notif = ""
+    jika jumlah == 1 {
+        isi_notif = "Satu aplikasi PLA bisa diperbarui. " +
+            "Ketuk untuk membuka toko."
+    } kalau tidak {
+        isi_notif = teks(jumlah) +
+            " aplikasi PLA bisa diperbarui. " +
+            "Ketuk untuk membuka toko."
+    }
+    jika mesin_notifikasi("Pembaruan tersedia",
+                          isi_notif) == 1 {
+        tulis_berkas(jalur_tanda, tanda_baru)
+    }
+    kembali jumlah
+}

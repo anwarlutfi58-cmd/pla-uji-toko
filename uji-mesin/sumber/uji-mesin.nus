@@ -1,0 +1,162 @@
+// Program uji tamu mesin toko: memanggil nama host yang
+// sama di mesin C pembanding dan mesin Nusantara. Keluaran
+// termasuk catatan HOST dan JEMBATAN harus identik.
+
+fungsi utama() {
+    cetak("abi", toko_abi())
+    cetak("versi", toko_versi_terpasang("id.pla.manager"),
+          toko_versi_terpasang("id.pla.lain"),
+          toko_versi_terpasang(""))
+    cetak("nama versi", toko_nama_versi("id.pla.manager"),
+          toko_nama_versi("id.pla.lain"))
+    cetak("buka", toko_buka("id.pla.game"),
+          toko_buka("id.pla.lain"))
+    cetak("tombol", mesin_tombol_utama(-1, 151),
+          mesin_tombol_utama(100, 151),
+          mesin_tombol_utama(151, 151),
+          mesin_tombol_utama(200, 151))
+    cetak("lepas kosong", toko_lepas("", "Tanpa Paket"))
+    cetak("lepas pending",
+          toko_lepas("pending-gagal", "PLA Manager"))
+    cetak("lepas pemasang",
+          toko_lepas("pemasang-tidak-ada", "PLA Manager"))
+    cetak("lepas", toko_lepas("id.pla.manager",
+                              "PLA Manager"))
+    cetak("status lepas", toko_status())
+    cetak("pasang kosong", toko_pasang("", "", "", 0))
+    cetak("pasang pm", toko_pasang("pm-tidak-ada.apk",
+          "id.pla.manager", "PLA Manager", 151))
+    cetak("pasang rusak", toko_pasang("rusak.apk",
+          "id.pla.manager", "PLA Manager", 151))
+    cetak("pasang paket beda", toko_pasang("paket-beda.apk",
+          "id.pla.manager", "PLA Manager", 151))
+    cetak("pasang versi katalog",
+          toko_pasang("versi-rendah.apk", "id.pla.manager",
+                      "PLA Manager", 151))
+    cetak("pasang versi terpasang",
+          toko_pasang("versi-lama.apk", "id.pla.manager",
+                      "PLA Manager", 90))
+    cetak("pasang sidik tidak terbaca",
+          toko_pasang("sidik-tidak-terbaca.apk",
+                      "id.pla.manager", "PLA Manager", 151))
+    cetak("pasang tanpa sidik",
+          toko_pasang("tanpa-sidik.apk", "id.pla.manager",
+                      "PLA Manager", 151))
+    cetak("pasang sidik beda",
+          toko_pasang("sidik-beda.apk", "id.pla.manager",
+                      "PLA Manager", 151))
+    cetak("pasang sidik campuran",
+          toko_pasang("sidik-campuran.apk", "id.pla.manager",
+                      "PLA Manager", 151))
+    cetak("status ditolak", toko_status())
+    cetak("pasang sesi gagal",
+          toko_pasang("sesi-gagal.apk", "id.pla.manager",
+                      "PLA Manager", 151))
+    cetak("pasang salin gagal",
+          toko_pasang("salin-gagal.apk", "id.pla.manager",
+                      "PLA Manager", 151))
+    cetak("status salin", toko_status())
+    cetak("pasang baik", toko_pasang("baik.apk",
+          "id.pla.manager", "PLA Manager", 151))
+    cetak("status pasang", toko_status())
+
+    cetak("unduh kosong", toko_unduh("", ""))
+    cetak("unduh alamat asing",
+          toko_unduh("https://contoh.com/app.apk", "x.apk"))
+    cetak("unduh lanjut mulai", toko_unduh(
+        "https://github.com/anwarlutfi58-cmd/pla-uji/" +
+        "releases/download/v1/lanjut.apk", "sebagian.apk"))
+    cetak("unduh sedang berjalan", toko_unduh(
+        "https://github.com/anwarlutfi58-cmd/pla-uji/" +
+        "releases/download/v1/app.apk", "lain.apk"))
+    cetak("unduh lanjut status", toko_unduh_status())
+    cetak("unduh batal diam", toko_unduh_batal())
+    cetak("unduh abaikan mulai", toko_unduh(
+        "https://github.com/anwarlutfi58-cmd/pla-uji/" +
+        "releases/download/v1/abaikan.apk", "sebagian.apk"))
+    cetak("unduh abaikan status 1", toko_unduh_status())
+    cetak("unduh abaikan batal", toko_unduh_batal())
+    cetak("unduh abaikan status batal", toko_unduh_status())
+    cetak("unduh tidak ada mulai", toko_unduh(
+        "https://github.com/anwarlutfi58-cmd/pla-uji/" +
+        "releases/download/v1/tidak-ada.apk", "baru.apk"))
+    cetak("unduh tidak ada status", toko_unduh_status())
+    cetak("unduh putus mulai", toko_unduh(
+        "https://github.com/anwarlutfi58-cmd/pla-uji/" +
+        "releases/download/v1/putus.apk", "putus.apk"))
+    cetak("unduh putus status 1", toko_unduh_status())
+    cetak("unduh putus status 2", toko_unduh_status())
+    cetak("unduh kosong mulai", toko_unduh(
+        "https://raw.githubusercontent.com/" +
+        "anwarlutfi58-cmd/pla-uji/main/kosong.apk",
+        "kosong.apk"))
+    cetak("unduh kosong status", toko_unduh_status())
+
+    cetak("notifikasi", toko_notifikasi("", "Isi uji"))
+    cetak("notifikasi gagal",
+          toko_notifikasi("gagal uji", "Isi uji"))
+    cetak("notifikasi hapus", toko_notifikasi_hapus())
+    cetak("jadwal", toko_jadwal_periksa())
+
+    cetak("katalog simpan rusak",
+          mesin_katalog_simpan("{rusak"))
+    cetak("katalog simpan kosong", mesin_katalog_simpan(""))
+    cetak("katalog baca awal",
+          panjang(mesin_katalog_baca()))
+    cetak("periksa latar 1", mesin_periksa_latar())
+    cetak("tanda 1", baca_berkas("tanda-notifikasi.txt"))
+    cetak("periksa latar 2", mesin_periksa_latar())
+    cetak("tanda 2", baca_berkas("tanda-notifikasi.txt"))
+
+    cetak("katalog simpan sah", mesin_katalog_simpan(
+        "{\"aplikasi\":[{\"package\":\"id.pla.manager\"}]}"))
+    cetak("katalog baca sah", mesin_katalog_baca())
+    cetak("intent asing", mesin_tangani_intent(
+        "com.contoh.LAIN", "", "", "", 0, ""))
+    cetak("intent boot", mesin_tangani_intent(
+        "android.intent.action.BOOT_COMPLETED",
+        "", "", "", 0, ""))
+    cetak("intent tanpa status", mesin_tangani_intent(
+        "id.pla.ujitoko.STATUS_TOKO", "pasang",
+        "id.pla.manager", "PLA Manager", -999, ""))
+    cetak("intent menunggu", mesin_tangani_intent(
+        "id.pla.ujitoko.STATUS_TOKO", "pasang",
+        "id.pla.manager", "PLA Manager", -1, ""))
+    cetak("status menunggu", toko_status())
+    cetak("intent sukses pasang", mesin_tangani_intent(
+        "id.pla.ujitoko.STATUS_TOKO", "pasang",
+        "id.pla.manager", "PLA Manager", 0, ""))
+    cetak("status sukses", toko_status())
+    cetak("intent sukses lepas", mesin_tangani_intent(
+        "id.pla.ujitoko.STATUS_TOKO", "lepas",
+        "id.pla.manager", "PLA Manager", 0, ""))
+    cetak("intent gagal batal", mesin_tangani_intent(
+        "id.pla.ujitoko.STATUS_TOKO", "pasang",
+        "id.pla.manager", "PLA Manager", 3, "pesan sistem"))
+    cetak("intent gagal blokir", mesin_tangani_intent(
+        "id.pla.ujitoko.STATUS_TOKO", "lepas",
+        "id.pla.manager", "PLA Manager", 2, ""))
+    cetak("intent gagal sidik", mesin_tangani_intent(
+        "id.pla.ujitoko.STATUS_TOKO", "pasang",
+        "id.pla.manager", "PLA Manager", 5, ""))
+    cetak("intent gagal cocok", mesin_tangani_intent(
+        "id.pla.ujitoko.STATUS_TOKO", "pasang",
+        "id.pla.manager", "PLA Manager", 7, ""))
+    cetak("intent gagal berkas", mesin_tangani_intent(
+        "id.pla.ujitoko.STATUS_TOKO", "pasang",
+        "id.pla.manager", "PLA Manager", 4, ""))
+    cetak("intent gagal simpan", mesin_tangani_intent(
+        "id.pla.ujitoko.STATUS_TOKO", "pasang",
+        "id.pla.manager", "PLA Manager", 6, ""))
+    cetak("intent gagal waktu", mesin_tangani_intent(
+        "id.pla.ujitoko.STATUS_TOKO", "pasang",
+        "id.pla.manager", "PLA Manager", 8, ""))
+    cetak("intent gagal lain", mesin_tangani_intent(
+        "id.pla.ujitoko.STATUS_TOKO", "pasang",
+        "id.pla.manager", "PLA Manager", 99, ""))
+    cetak("status gagal akhir", toko_status())
+    cetak("intent periksa", mesin_tangani_intent(
+        "id.pla.ujitoko.STATUS_TOKO", "periksa_toko",
+        "", "", 0, ""))
+    kembali 7
+}
