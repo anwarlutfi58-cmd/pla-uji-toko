@@ -20,13 +20,13 @@ jobs:
           for z in *.zip; do unzip -o "$z"; done
           echo "Tidak ada ZIP proyek pun tidak apa-apa: APK uji sudah jadi di repo."
       - name: Ambil APK uji dari repo
-        run: curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors -o PlaUjiToko-uji-v0.8.apk https://raw.githubusercontent.com/anwarlutfi58-cmd/pla-uji-toko/main/PlaUjiToko-uji-v0.8.apk
+        run: curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors -o PlaUjiToko-uji-v0.9.apk https://raw.githubusercontent.com/anwarlutfi58-cmd/pla-uji-toko/main/PlaUjiToko-uji-v0.9.apk
       - name: Periksa hash APK uji
-        run: echo "1da294efa89c6e4a0adae14c2c5e648ab80d78543ce7623875b32e59065cdd6f  PlaUjiToko-uji-v0.8.apk" | sha256sum -c -
+        run: echo "e229713ec5be00da6a172fb381c2ff57d72f34efa9b9873c3aa34896b85ff7b5  PlaUjiToko-uji-v0.9.apk" | sha256sum -c -
       - name: Simpan Artefak APK
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: PlaUjiToko
-          path: PlaUjiToko-uji-v0.8.apk
+          path: PlaUjiToko-uji-v0.9.apk
           if-no-files-found: error
           retention-days: 90

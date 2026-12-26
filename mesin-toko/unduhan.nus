@@ -1,12 +1,21 @@
 // Bagian: keadaan unduhan persen, Batal sungguhan, dan
-// lanjut sesudah putus. Keputusan sama seperti mesin C:
-// hanya alamat GitHub resmi PLA, rentang lanjut bila ada
-// berkas sebagian, kode 206 berarti lanjut diterima, kode
-// 2xx lain mulai dari awal, kode lain gagal dengan sebab,
-// pengumuman hanya tiap kelipatan 25 persen, gambar ulang
-// paling sering tiap 500 milidetik. Jembatan mentah hanya
-// membuka sambungan, memindah satu potongan byte ke berkas
-// tujuan, menutup, membaca ukuran berkas, dan jam.
+// lanjut otomatis sesudah putus. Hanya alamat GitHub
+// resmi PLA, rentang lanjut bila ada berkas sebagian,
+// kode 206 berarti lanjut diterima, kode 2xx lain mulai
+// dari awal. Sambungan putus di tengah, sambungan gagal
+// dibuka (kode 0), dan jawaban server 5xx dicoba lagi
+// sendiri dari byte terakhir di berkas, berjeda naik
+// 2, 4, 8, 15, lalu 30 detik, paling banyak 10 kali
+// berturut-turut tanpa byte baru; byte baru mereset
+// hitungan. Selama menunggu jeda keadaan tetap
+// mengunduh dan Batal tetap diperiksa, jadi Batal saat
+// menunggu langsung membatalkan tanpa menyambung lagi.
+// Gagal akhir hanya sesudah percobaan habis, dengan
+// sebab jelas. Pengumuman hanya tiap kelipatan 25
+// persen, gambar ulang paling sering tiap 500
+// milidetik. Jembatan mentah hanya membuka sambungan,
+// memindah satu potongan byte ke berkas tujuan,
+// menutup, membaca ukuran berkas, dan jam.
 
 isi UNDUH_BERJALAN = salah
 isi UNDUH_BATAL = salah
@@ -20,6 +29,8 @@ isi UNDUH_SEBAB = ""
 isi UNDUH_LANJUT = salah
 isi UNDUH_PERSEN_UMUM = -1
 isi UNDUH_GAMBAR_MS = 0
+isi UNDUH_COBA = 0
+isi UNDUH_TUNGGU_MS = 0
 
 fungsi mesin_unduh_url_resmi(url) {
     jika mulai_dengan(url,
@@ -28,6 +39,68 @@ fungsi mesin_unduh_url_resmi(url) {
     }
     kembali mulai_dengan(url,
         "https://raw.githubusercontent.com/anwarlutfi58-cmd/")
+}
+
+fungsi mesin_unduh_jeda_ms(percobaan) {
+    jika percobaan <= 1 { kembali 2000 }
+    jika percobaan == 2 { kembali 4000 }
+    jika percobaan == 3 { kembali 8000 }
+    jika percobaan == 4 { kembali 15000 }
+    kembali 30000
+}
+
+// Buka sambungan dari byte yang sudah ada di berkas.
+// Kembali kode jawaban; 2xx mengisi byte, total, dan
+// tanda lanjut, kode lain tidak mengubah byte jujur.
+fungsi mesin_unduh_sambung() {
+    isi sudah_ada = mentah_ukuran_berkas(UNDUH_JALUR)
+    jika sudah_ada < 0 { sudah_ada = 0 }
+    isi rentang = ""
+    jika sudah_ada > 0 {
+        rentang = "bytes=" + teks(sudah_ada) + "-"
+    }
+    isi buka = mentah_unduh_buka(UNDUH_URL, rentang,
+                                 15000, 30000)
+    isi kode = angka(mesin_nilai_status(buka, "kode"))
+    jika kode == 206 dan sudah_ada > 0 {
+        UNDUH_LANJUT = benar
+    } kalau tidak jika kode >= 200 dan kode < 300 {
+        sudah_ada = 0
+        UNDUH_LANJUT = salah
+    } kalau tidak {
+        kembali kode
+    }
+    isi sisa_total = angka(
+        mesin_nilai_status(buka, "total_sisa"))
+    jika sisa_total > 0 {
+        UNDUH_TOTAL = sudah_ada + sisa_total
+    } kalau tidak {
+        UNDUH_TOTAL = -1
+    }
+    UNDUH_BYTE = sudah_ada
+    kembali kode
+}
+
+// Catat satu kegagalan sambungan: jadwalkan coba lagi
+// dari byte terakhir, atau gagal akhir bila percobaan
+// berturut-turut tanpa byte baru sudah habis.
+fungsi mesin_unduh_putus(sebab) {
+    mentah_unduh_tutup()
+    UNDUH_COBA = UNDUH_COBA + 1
+    jika UNDUH_COBA > 10 {
+        UNDUH_SEBAB = sebab + "; sudah dicoba " +
+            teks(UNDUH_COBA - 1) +
+            " kali, tekan Coba lagi untuk melanjutkan"
+        UNDUH_SELESAI = 2
+        UNDUH_TUNGGU_MS = 0
+    } kalau tidak {
+        UNDUH_SEBAB = sebab +
+            ", mencoba lagi sendiri dari byte terakhir"
+        UNDUH_TUNGGU_MS = mentah_sekarang_ms() +
+            mesin_unduh_jeda_ms(UNDUH_COBA)
+    }
+    mentah_gambar_ulang()
+    kembali kosong
 }
 
 fungsi mesin_unduh_mulai(url, jalur) {
@@ -52,45 +125,81 @@ fungsi mesin_unduh_mulai(url, jalur) {
     UNDUH_LANJUT = salah
     UNDUH_PERSEN_UMUM = -1
     UNDUH_GAMBAR_MS = 0
+    UNDUH_COBA = 0
+    UNDUH_TUNGGU_MS = 0
     UNDUH_MULAI_MS = mentah_sekarang_ms()
-    isi sudah_ada = mentah_ukuran_berkas(jalur)
-    jika sudah_ada < 0 { sudah_ada = 0 }
-    isi rentang = ""
-    jika sudah_ada > 0 {
-        rentang = "bytes=" + teks(sudah_ada) + "-"
-    }
-    isi buka = mentah_unduh_buka(url, rentang, 15000, 30000)
-    isi kode = angka(mesin_nilai_status(buka, "kode"))
-    jika kode == 206 dan sudah_ada > 0 {
-        UNDUH_LANJUT = benar
-    } kalau tidak jika kode >= 200 dan kode < 300 {
-        sudah_ada = 0
-        UNDUH_LANJUT = salah
-    } kalau tidak {
-        UNDUH_SEBAB = "server menjawab kode " + teks(kode)
-        UNDUH_SELESAI = 2
-        UNDUH_BERJALAN = salah
-        mentah_unduh_tutup()
+    isi kode = mesin_unduh_sambung()
+    jika kode >= 200 dan kode < 300 {
+        UNDUH_BERJALAN = benar
         kembali "status=ok;keadaan=mengunduh"
     }
-    isi sisa_total = angka(
-        mesin_nilai_status(buka, "total_sisa"))
-    jika sisa_total > 0 {
-        UNDUH_TOTAL = sudah_ada + sisa_total
-    } kalau tidak {
-        UNDUH_TOTAL = -1
+    jika kode == 0 atau kode >= 500 {
+        // Jaringan belum menyambung atau server sibuk:
+        // tetap mengunduh, coba lagi sendiri berjeda.
+        UNDUH_BERJALAN = benar
+        isi sebab_awal = "sambungan unduhan gagal dibuka"
+        jika kode >= 500 {
+            sebab_awal = "server menjawab kode " + teks(kode)
+        }
+        mesin_unduh_putus(sebab_awal)
+        jika UNDUH_SELESAI != 0 { UNDUH_BERJALAN = salah }
+        kembali "status=ok;keadaan=mengunduh"
     }
-    UNDUH_BYTE = sudah_ada
-    UNDUH_BERJALAN = benar
+    UNDUH_SEBAB = "server menjawab kode " + teks(kode)
+    UNDUH_SELESAI = 2
+    UNDUH_BERJALAN = salah
+    mentah_unduh_tutup()
     kembali "status=ok;keadaan=mengunduh"
 }
 
-// Satu langkah utas unduhan: pindah potongan sampai batas
-// byte langkah tercapai, selesai, gagal, atau dibatalkan.
-// Batal diperiksa sebelum tiap potongan, sama seperti C.
+// Satu langkah utas unduhan: sambung lagi bila jeda
+// coba lagi sudah lewat, lalu pindah potongan sampai
+// batas byte langkah tercapai, selesai, gagal, atau
+// dibatalkan. Batal diperiksa sebelum menunggu, sebelum
+// menyambung lagi, dan sebelum tiap potongan.
 fungsi mesin_unduh_langkah(batas_byte) {
     jika bukan UNDUH_BERJALAN { kembali mesin_unduh_keadaan() }
+    jika UNDUH_BATAL {
+        UNDUH_SELESAI = 3
+        UNDUH_BERJALAN = salah
+        UNDUH_TUNGGU_MS = 0
+        mentah_unduh_tutup()
+        mentah_gambar_ulang()
+        kembali mesin_unduh_keadaan()
+    }
+    jika UNDUH_TUNGGU_MS > 0 {
+        jika mentah_sekarang_ms() < UNDUH_TUNGGU_MS {
+            kembali mesin_unduh_keadaan()
+        }
+        // Jaga langkah lain tidak ikut menyambung selama
+        // sambungan dibuka; Batal tetap terbaca sesudahnya.
+        UNDUH_TUNGGU_MS = mentah_sekarang_ms() + 120000
+        isi kode = mesin_unduh_sambung()
+        UNDUH_TUNGGU_MS = 0
+        jika UNDUH_BATAL {
+            UNDUH_SELESAI = 3
+            UNDUH_BERJALAN = salah
+            mentah_unduh_tutup()
+            mentah_gambar_ulang()
+            kembali mesin_unduh_keadaan()
+        }
+        jika kode < 200 atau kode >= 300 {
+            isi sebab_sambung =
+                "sambungan unduhan gagal dibuka"
+            jika kode != 0 {
+                sebab_sambung = "server menjawab kode " +
+                    teks(kode)
+            }
+            mesin_unduh_putus(sebab_sambung)
+            jika UNDUH_SELESAI != 0 {
+                UNDUH_BERJALAN = salah
+            }
+            kembali mesin_unduh_keadaan()
+        }
+        UNDUH_SEBAB = ""
+    }
     isi terbaca = 0
+    isi kosong_berturut = 0
     isi berhenti_langkah = salah
     selama bukan berhenti_langkah {
         jika UNDUH_BATAL {
@@ -101,14 +210,23 @@ fungsi mesin_unduh_langkah(batas_byte) {
             jika UNDUH_LANJUT { tambah = 1 }
             isi n = mentah_unduh_potongan(UNDUH_JALUR, tambah)
             jika n == -2 {
-                UNDUH_SELESAI = 2
-                UNDUH_SEBAB = "sambungan putus di tengah " +
-                    "unduhan; tekan lagi untuk melanjutkan"
+                mesin_unduh_putus(
+                    "sambungan putus di tengah unduhan")
                 berhenti_langkah = benar
             } kalau tidak jika n < 0 {
                 UNDUH_SELESAI = 1
                 berhenti_langkah = benar
-            } kalau tidak jika n > 0 {
+            } kalau tidak jika n == 0 {
+                kosong_berturut = kosong_berturut + 1
+                jika kosong_berturut > 100 {
+                    mesin_unduh_putus(
+                        "sambungan putus di tengah unduhan")
+                    berhenti_langkah = benar
+                }
+            } kalau tidak {
+                kosong_berturut = 0
+                UNDUH_COBA = 0
+                UNDUH_SEBAB = ""
                 UNDUH_BYTE = UNDUH_BYTE + n
                 terbaca = terbaca + n
                 isi sekarang = mentah_sekarang_ms()
@@ -133,10 +251,9 @@ fungsi mesin_unduh_langkah(batas_byte) {
                         isi akhir = mentah_unduh_potongan(
                             UNDUH_JALUR, tambah)
                         jika akhir == -2 {
-                            UNDUH_SELESAI = 2
-                            UNDUH_SEBAB = "sambungan putus " +
-                                "di tengah unduhan; tekan " +
-                                "lagi untuk melanjutkan"
+                            mesin_unduh_putus(
+                                "sambungan putus di " +
+                                "tengah unduhan")
                         } kalau tidak jika akhir < 0 {
                             UNDUH_SELESAI = 1
                         } kalau tidak {
@@ -150,6 +267,7 @@ fungsi mesin_unduh_langkah(batas_byte) {
     }
     jika UNDUH_SELESAI != 0 {
         UNDUH_BERJALAN = salah
+        UNDUH_TUNGGU_MS = 0
         mentah_unduh_tutup()
         mentah_gambar_ulang()
     }

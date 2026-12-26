@@ -86,6 +86,53 @@ fungsi utama() {
         "releases/download/v1/putus.apk", "putus.apk"))
     cetak("unduh putus status 1", toko_unduh_status())
     cetak("unduh putus status 2", toko_unduh_status())
+    cetak("unduh putus status 3", toko_unduh_status())
+    cetak("unduh putus-ulang mulai", toko_unduh(
+        "https://github.com/anwarlutfi58-cmd/pla-uji/" +
+        "releases/download/v1/putus-ulang.apk",
+        "putus-ulang.apk"))
+    isi putaran = 0
+    isi status_putus = toko_unduh_status()
+    selama mengandung(status_putus, "keadaan=mengunduh") dan
+            putaran < 20 {
+        cetak("unduh putus-ulang status", status_putus)
+        status_putus = toko_unduh_status()
+        putaran = putaran + 1
+    }
+    cetak("unduh putus-ulang akhir", status_putus)
+    cetak("unduh putus-batal mulai", toko_unduh(
+        "https://github.com/anwarlutfi58-cmd/pla-uji/" +
+        "releases/download/v1/putus-batal.apk",
+        "putus-batal.apk"))
+    cetak("unduh putus-batal status 1", toko_unduh_status())
+    cetak("unduh putus-batal batal", toko_unduh_batal())
+    cetak("unduh putus-batal status 2", toko_unduh_status())
+    cetak("unduh buka-gagal mulai", toko_unduh(
+        "https://github.com/anwarlutfi58-cmd/pla-uji/" +
+        "releases/download/v1/putus-buka-gagal.apk",
+        "putus-buka-gagal.apk"))
+    putaran = 0
+    status_putus = toko_unduh_status()
+    selama mengandung(status_putus, "keadaan=mengunduh") dan
+            putaran < 20 {
+        cetak("unduh buka-gagal status", status_putus)
+        status_putus = toko_unduh_status()
+        putaran = putaran + 1
+    }
+    cetak("unduh buka-gagal akhir", status_putus)
+    cetak("unduh putus-terus mulai", toko_unduh(
+        "https://github.com/anwarlutfi58-cmd/pla-uji/" +
+        "releases/download/v1/putus-terus.apk",
+        "putus-terus.apk"))
+    putaran = 0
+    status_putus = toko_unduh_status()
+    selama mengandung(status_putus, "keadaan=mengunduh") dan
+            putaran < 60 {
+        cetak("unduh putus-terus status", status_putus)
+        status_putus = toko_unduh_status()
+        putaran = putaran + 1
+    }
+    cetak("unduh putus-terus akhir", status_putus)
     cetak("unduh kosong mulai", toko_unduh(
         "https://raw.githubusercontent.com/" +
         "anwarlutfi58-cmd/pla-uji/main/kosong.apk",

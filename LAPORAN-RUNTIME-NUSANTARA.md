@@ -362,3 +362,69 @@ Perbaikan uji-v0.8, tampilan/label/urutan sama persis:
 Belum selesai sebelum Bos membuka uji-v0.8 di HP dan
 menyatakan beres. PLA Store resmi dan katalog tidak
 diubah.
+
+
+## Unduhan putus dan teks kepotong uji-v0.8, perbaikan uji-v0.9 (26 Des 2026)
+
+Bos menguji uji-v0.8 di HP 26 Desember 2026 20.22 WIB
+dan mengirim tangkapan layar: aplikasi sudah bisa
+dibuka, layar Mengunduh, teks kuning "Unduhan gagal:
+sambungan putus di tengah un..." kepotong ke kanan
+layar, tombol Kemajuan, Coba lagi, Kembali.
+
+Sebab unduhan: mesin unduhan warisan mesin C langsung
+menyerah sekali sambungan putus (potongan -2 menjadi
+gagal akhir), tanpa coba lagi sendiri, padahal berkas
+sebagian dan lanjut Range sudah ada untuk tekanan
+Coba lagi manual. Pemicu putusnya sendiri (jaringan
+atau batas baca 30 detik tanpa byte) tidak bisa
+dipastikan dari tangkapan layar; yang pasti salah
+adalah tidak adanya lanjut otomatis. Sebab teks:
+penggambar teks piksel jembatan menggambar satu baris
+lurus tanpa membungkus, jadi pesan panjang keluar
+tepi kanan.
+
+Perbaikan uji-v0.9:
+
+- Mesin unduhan (`mesin-toko/unduhan.nus`): sambungan
+  putus di tengah, sambungan gagal dibuka (kode 0),
+  dan jawaban server 5xx dicoba lagi sendiri dari
+  byte terakhir di berkas (Range, 206 diterima, 2xx
+  lain mulai awal), berjeda naik 2, 4, 8, 15, lalu
+  30 detik, paling banyak 10 kali berturut-turut
+  tanpa byte baru; byte baru mereset hitungan.
+  Selama menunggu keadaan tetap mengunduh, persen
+  jujur dari byte berkas, Batal saat menunggu
+  langsung membatalkan tanpa menyambung lagi, gagal
+  akhir hanya sesudah percobaan habis dengan sebab
+  "sudah dicoba 10 kali". Utas latar jembatan juga
+  hidup bila sambungan awal gagal dibuka.
+- Teks (`jembatan-dex/bungkus.nus`, `layar.nus`):
+  semua teks gambar dibungkus per kata mengikuti
+  lebar layar, kata lebih panjang dari baris dipotong
+  paksa tanpa huruf hilang, tanda baris baru
+  dihormati, label TalkBack utuh sekali baca.
+  Kepala layar (`toko/tombol.nus`) memberi ruang
+  sesuai jumlah baris pesan agar tombol pertama
+  tidak menutup baris pesan terakhir; bytecode toko
+  berubah hanya untuk itu (sha256 fc560430...).
+- Bukti komputer: skenario mesin 608 baris identik
+  pembanding C (putus sekali lanjut sampai selesai,
+  putus berulang selesai, Batal saat menunggu
+  dibatalkan tanpa sambung lagi, sambungan awal gagal
+  lalu selesai, putus terus gagal sesudah 10 kali),
+  skenario toko 855 baris identik, bungkus teks 8
+  kasus lulus (teks tangkapan layar di lebar 1080
+  menjadi 3 baris, terpanjang 984,96 piksel dari
+  993,60 tersedia), pemeriksa verifier DEX
+  uji-v0.9 0 kesalahan dari 371 metode.
+- DEX 1.088.948 byte, 16 kelas, 371 metode; APK
+  1.113.058 byte (sha256 e229713e...), versionCode
+  9, versionName 0.9-uji, tanpa `.so`/`lib/`, tepat
+  7 izin, tanda tangan v1+v2 sah sidik jari kunci
+  PLA resmi, zipalign lulus, pemindaian string
+  bersih kamera/mikrofon/sensor/Bluetooth/equalizer.
+
+Belum selesai sebelum Bos menguji uji-v0.9 di HP dan
+menyatakan beres. PLA Store resmi dan katalog tidak
+diubah.

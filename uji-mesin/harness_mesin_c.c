@@ -21,6 +21,8 @@ static long long mock_waktu = 1000000;
 static char mock_url[2048] = "";
 static int mock_potong = 0;
 static int mock_sesi_baru = 0;
+static int mock_sesi_putus = 0;
+static char mock_url_putus[2048] = "";
 static struct { char jalur[256]; long long ukuran; }
     mock_ukuran[64] = {{"sebagian.apk", 5242880},
                        {"penuh.apk", 10485760}};
@@ -183,8 +185,11 @@ static long long mentah_ukuran_berkas(const char *jalur) {
     return u ? *u : -1;
 }
 static long long mentah_sekarang_ms(void) {
+    long long hasil;
     printf("JEMBATAN mentah_sekarang_ms\n");
-    return mock_waktu;
+    hasil = mock_waktu;
+    mock_waktu += 5000;
+    return hasil;
 }
 static const char *mentah_unduh_buka(const char *url,
                                      const char *rentang,
@@ -197,6 +202,26 @@ static const char *mentah_unduh_buka(const char *url,
     mock_sesi_baru = 1;
     if (strstr(url, "tidak-ada.apk"))
         return "kode=404;total_sisa=-1";
+    if (strstr(url, "putus")) {
+        static char hasil_putus[96];
+        if (strcmp(url, mock_url_putus) != 0) {
+            snprintf(mock_url_putus, sizeof(mock_url_putus),
+                     "%s", url);
+            mock_sesi_putus = 0;
+        }
+        mock_sesi_putus++;
+        if (strstr(url, "putus-buka-gagal.apk") &&
+            mock_sesi_putus == 1)
+            return "kode=0;total_sisa=-1";
+        if (rentang[0]) {
+            long long sudah = strtoll(rentang + 6, NULL, 10);
+            snprintf(hasil_putus, sizeof(hasil_putus),
+                     "kode=206;total_sisa=%lld",
+                     10485760LL - sudah);
+            return hasil_putus;
+        }
+        return "kode=200;total_sisa=10485760";
+    }
     if (strstr(url, "lanjut.apk") && rentang[0])
         return "kode=206;total_sisa=5242880";
     if (strstr(url, "kosong.apk"))
@@ -209,9 +234,29 @@ static long long mentah_unduh_potongan(const char *jalur,
     printf("JEMBATAN mentah_unduh_potongan %s %lld\n",
            jalur, tambah);
     mock_waktu += 5000;
-    if (strstr(mock_url, "putus.apk")) {
-        if (mock_potong == 0) n = 2621440;
-        if (mock_potong == 1) n = -2;
+    if (strstr(mock_url, "putus-terus.apk")) {
+        n = -2;
+    } else if (strstr(mock_url, "putus-buka-gagal.apk")) {
+        if (mock_potong == 0) n = 5242880;
+        if (mock_potong == 1) n = 5242880;
+        if (mock_potong == 2) n = -1;
+    } else if (strstr(mock_url, "putus-ulang.apk")) {
+        if (mock_sesi_putus <= 2) {
+            if (mock_potong == 0) n = 2621440;
+            if (mock_potong == 1) n = -2;
+        } else {
+            if (mock_potong == 0) n = 5242880;
+            if (mock_potong == 1) n = -1;
+        }
+    } else if (strstr(mock_url, "putus")) {
+        if (mock_sesi_putus <= 1) {
+            if (mock_potong == 0) n = 2621440;
+            if (mock_potong == 1) n = -2;
+        } else {
+            if (mock_potong == 0) n = 5242880;
+            if (mock_potong == 1) n = 2621440;
+            if (mock_potong == 2) n = -1;
+        }
     } else if (strstr(mock_url, "kosong.apk")) {
         n = -1;
     } else if (strstr(mock_url, "lanjut.apk") &&
@@ -473,13 +518,15 @@ static const char *mesin_pasang(const char *jalur,
     return "status=ok;keadaan=memasang";
 }
 
-/* Unduhan */
+/* Unduhan: lanjut otomatis sesudah putus, sama seperti
+ * mesin-toko/unduhan.nus (perbaikan uji-v0.9, melampaui
+ * mesin C lama yang langsung gagal sekali putus). */
 static int unduh_berjalan, unduh_batal, unduh_selesai;
 static long long unduh_byte, unduh_total, unduh_mulai_ms;
 static char unduh_url[2048], unduh_jalur[1024];
 static char unduh_sebab[256];
-static int unduh_lanjut, unduh_persen_umum;
-static long long unduh_gambar_ms;
+static int unduh_lanjut, unduh_persen_umum, unduh_coba;
+static long long unduh_gambar_ms, unduh_tunggu_ms;
 static const char *mesin_unduh_keadaan(void) {
     if (unduh_berjalan) return "mengunduh";
     if (unduh_selesai == 1) return "selesai";
@@ -487,11 +534,61 @@ static const char *mesin_unduh_keadaan(void) {
     if (unduh_selesai == 2) return "gagal";
     return "diam";
 }
-static const char *mesin_unduh_mulai(const char *url,
-                                     const char *jalur) {
+static long long mesin_unduh_jeda_ms(int coba) {
+    if (coba <= 1) return 2000;
+    if (coba == 2) return 4000;
+    if (coba == 3) return 8000;
+    if (coba == 4) return 15000;
+    return 30000;
+}
+static long long mesin_unduh_sambung(void) {
     long long sudah_ada, kode, sisa_total;
     char rentang[64], kode_teks[64], total_teks[64];
     const char *buka;
+    sudah_ada = mentah_ukuran_berkas(unduh_jalur);
+    if (sudah_ada < 0) sudah_ada = 0;
+    rentang[0] = 0;
+    if (sudah_ada > 0)
+        snprintf(rentang, sizeof(rentang), "bytes=%lld-",
+                 sudah_ada);
+    buka = mentah_unduh_buka(unduh_url, rentang, 15000, 30000);
+    mesin_nilai_status(buka, "kode", kode_teks, sizeof(kode_teks));
+    kode = strtoll(kode_teks, NULL, 10);
+    if (kode == 206 && sudah_ada > 0) {
+        unduh_lanjut = 1;
+    } else if (kode >= 200 && kode < 300) {
+        sudah_ada = 0; unduh_lanjut = 0;
+    } else {
+        return kode;
+    }
+    mesin_nilai_status(buka, "total_sisa", total_teks,
+                       sizeof(total_teks));
+    sisa_total = strtoll(total_teks, NULL, 10);
+    unduh_total = sisa_total > 0 ? sudah_ada + sisa_total : -1;
+    unduh_byte = sudah_ada;
+    return kode;
+}
+static void mesin_unduh_putus(const char *sebab) {
+    mentah_unduh_tutup();
+    unduh_coba++;
+    if (unduh_coba > 10) {
+        snprintf(unduh_sebab, sizeof(unduh_sebab),
+                 "%s; sudah dicoba %d kali, tekan Coba lagi "
+                 "untuk melanjutkan", sebab, unduh_coba - 1);
+        unduh_selesai = 2;
+        unduh_tunggu_ms = 0;
+    } else {
+        snprintf(unduh_sebab, sizeof(unduh_sebab),
+                 "%s, mencoba lagi sendiri dari byte "
+                 "terakhir", sebab);
+        unduh_tunggu_ms = mentah_sekarang_ms() +
+            mesin_unduh_jeda_ms(unduh_coba);
+    }
+    mentah_gambar_ulang();
+}
+static const char *mesin_unduh_mulai(const char *url,
+                                     const char *jalur) {
+    long long kode;
     if (!url[0] || !jalur[0])
         return mesin_status_gagal("url atau jalur kosong");
     if (unduh_berjalan)
@@ -505,41 +602,72 @@ static const char *mesin_unduh_mulai(const char *url,
     unduh_batal = 0; unduh_selesai = 0; unduh_byte = 0;
     unduh_total = -1; unduh_sebab[0] = 0; unduh_lanjut = 0;
     unduh_persen_umum = -1; unduh_gambar_ms = 0;
+    unduh_coba = 0; unduh_tunggu_ms = 0;
     snprintf(unduh_url, sizeof(unduh_url), "%s", url);
     snprintf(unduh_jalur, sizeof(unduh_jalur), "%s", jalur);
     unduh_mulai_ms = mentah_sekarang_ms();
-    sudah_ada = mentah_ukuran_berkas(jalur);
-    if (sudah_ada < 0) sudah_ada = 0;
-    rentang[0] = 0;
-    if (sudah_ada > 0)
-        snprintf(rentang, sizeof(rentang), "bytes=%lld-",
-                 sudah_ada);
-    buka = mentah_unduh_buka(url, rentang, 15000, 30000);
-    mesin_nilai_status(buka, "kode", kode_teks, sizeof(kode_teks));
-    kode = strtoll(kode_teks, NULL, 10);
-    if (kode == 206 && sudah_ada > 0) {
-        unduh_lanjut = 1;
-    } else if (kode >= 200 && kode < 300) {
-        sudah_ada = 0; unduh_lanjut = 0;
-    } else {
-        snprintf(unduh_sebab, sizeof(unduh_sebab),
-                 "server menjawab kode %lld", kode);
-        unduh_selesai = 2; unduh_berjalan = 0;
-        mentah_unduh_tutup();
+    kode = mesin_unduh_sambung();
+    if (kode >= 200 && kode < 300) {
+        unduh_berjalan = 1;
         return "status=ok;keadaan=mengunduh";
     }
-    mesin_nilai_status(buka, "total_sisa", total_teks,
-                       sizeof(total_teks));
-    sisa_total = strtoll(total_teks, NULL, 10);
-    unduh_total = sisa_total > 0 ? sudah_ada + sisa_total : -1;
-    unduh_byte = sudah_ada;
-    unduh_berjalan = 1;
+    if (kode == 0 || kode >= 500) {
+        char sebab_awal[128];
+        unduh_berjalan = 1;
+        if (kode >= 500)
+            snprintf(sebab_awal, sizeof(sebab_awal),
+                     "server menjawab kode %lld", kode);
+        else
+            snprintf(sebab_awal, sizeof(sebab_awal),
+                     "sambungan unduhan gagal dibuka");
+        mesin_unduh_putus(sebab_awal);
+        if (unduh_selesai != 0) unduh_berjalan = 0;
+        return "status=ok;keadaan=mengunduh";
+    }
+    snprintf(unduh_sebab, sizeof(unduh_sebab),
+             "server menjawab kode %lld", kode);
+    unduh_selesai = 2; unduh_berjalan = 0;
+    mentah_unduh_tutup();
     return "status=ok;keadaan=mengunduh";
 }
 static const char *mesin_unduh_langkah(long long batas) {
     long long terbaca = 0;
-    int berhenti = 0;
+    int kosong_berturut = 0, berhenti = 0;
     if (!unduh_berjalan) return mesin_unduh_keadaan();
+    if (unduh_batal) {
+        unduh_selesai = 3; unduh_berjalan = 0;
+        unduh_tunggu_ms = 0;
+        mentah_unduh_tutup();
+        mentah_gambar_ulang();
+        return mesin_unduh_keadaan();
+    }
+    if (unduh_tunggu_ms > 0) {
+        long long kode;
+        if (mentah_sekarang_ms() < unduh_tunggu_ms)
+            return mesin_unduh_keadaan();
+        unduh_tunggu_ms = mentah_sekarang_ms() + 120000;
+        kode = mesin_unduh_sambung();
+        unduh_tunggu_ms = 0;
+        if (unduh_batal) {
+            unduh_selesai = 3; unduh_berjalan = 0;
+            mentah_unduh_tutup();
+            mentah_gambar_ulang();
+            return mesin_unduh_keadaan();
+        }
+        if (kode < 200 || kode >= 300) {
+            char sebab_sambung[128];
+            if (kode != 0)
+                snprintf(sebab_sambung, sizeof(sebab_sambung),
+                         "server menjawab kode %lld", kode);
+            else
+                snprintf(sebab_sambung, sizeof(sebab_sambung),
+                         "sambungan unduhan gagal dibuka");
+            mesin_unduh_putus(sebab_sambung);
+            if (unduh_selesai != 0) unduh_berjalan = 0;
+            return mesin_unduh_keadaan();
+        }
+        unduh_sebab[0] = 0;
+    }
     while (!berhenti) {
         long long tambah, n;
         if (unduh_batal) {
@@ -548,15 +676,23 @@ static const char *mesin_unduh_langkah(long long batas) {
         tambah = unduh_lanjut ? 1 : 0;
         n = mentah_unduh_potongan(unduh_jalur, tambah);
         if (n == -2) {
-            unduh_selesai = 2;
-            snprintf(unduh_sebab, sizeof(unduh_sebab),
-                     "sambungan putus di tengah unduhan; tekan "
-                     "lagi untuk melanjutkan");
+            mesin_unduh_putus(
+                "sambungan putus di tengah unduhan");
             berhenti = 1;
         } else if (n < 0) {
             unduh_selesai = 1; berhenti = 1;
-        } else if (n > 0) {
+        } else if (n == 0) {
+            kosong_berturut++;
+            if (kosong_berturut > 100) {
+                mesin_unduh_putus(
+                    "sambungan putus di tengah unduhan");
+                berhenti = 1;
+            }
+        } else {
             long long sekarang;
+            kosong_berturut = 0;
+            unduh_coba = 0;
+            unduh_sebab[0] = 0;
             unduh_byte += n; terbaca += n;
             sekarang = mentah_sekarang_ms();
             if (sekarang - unduh_gambar_ms >= 500) {
@@ -579,12 +715,9 @@ static const char *mesin_unduh_langkah(long long batas) {
                     long long akhir =
                         mentah_unduh_potongan(unduh_jalur, tambah);
                     if (akhir == -2) {
-                        unduh_selesai = 2;
-                        snprintf(unduh_sebab,
-                                 sizeof(unduh_sebab),
-                                 "sambungan putus di tengah "
-                                 "unduhan; tekan lagi untuk "
-                                 "melanjutkan");
+                        mesin_unduh_putus(
+                            "sambungan putus di tengah "
+                            "unduhan");
                     } else if (akhir < 0) {
                         unduh_selesai = 1;
                     } else {
@@ -597,6 +730,7 @@ static const char *mesin_unduh_langkah(long long batas) {
     }
     if (unduh_selesai != 0) {
         unduh_berjalan = 0;
+        unduh_tunggu_ms = 0;
         mentah_unduh_tutup();
         mentah_gambar_ulang();
     }

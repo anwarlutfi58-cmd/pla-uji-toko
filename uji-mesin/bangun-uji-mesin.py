@@ -274,7 +274,16 @@ def main():
             "alamat unduhan bukan GitHub resmi PLA",
             "unduhan lain sedang berjalan",
             "server menjawab kode 404",
-            "sambungan putus di tengah unduhan",
+            "sambungan putus di tengah unduhan, mencoba "
+            "lagi sendiri dari byte terakhir",
+            "unduh putus status 3 status=ok;keadaan=selesai",
+            "unduh putus-ulang akhir status=ok;"
+            "keadaan=selesai",
+            "unduh putus-batal status 2 status=ok;"
+            "keadaan=dibatalkan",
+            "unduh buka-gagal akhir status=ok;"
+            "keadaan=selesai",
+            "sudah dicoba 10 kali",
             "periksa latar 1 1",
             "tanda 1 id.pla.manager=151;",
             "intent menunggu 1",

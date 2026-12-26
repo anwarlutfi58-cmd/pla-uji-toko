@@ -123,7 +123,11 @@ fungsi mentah_unduh_buka(url, rentang, batas_sambung,
     isi hasil = JB_UNDUH_BUKA_HASIL
     jb_kunci_pasang_lagi(pegangan)
     isi kode = angka(mesin_nilai_status(hasil, "kode"))
-    jika kode >= 200 dan kode < 300 {
+    // Utas latar juga hidup bila sambungan awal gagal
+    // dibuka atau server 5xx: mesin menjadwalkan coba
+    // lagi sendiri dan utas itu yang menyambung ulang.
+    jika (kode >= 200 dan kode < 300) atau kode == 0 atau
+            kode >= 500 {
         jb_mulai_utas_unduhan()
     }
     kembali hasil

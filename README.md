@@ -20,8 +20,8 @@ berkas-berkas pendek per bagian di folder `toko/`
 sama persis uji-v0.2.
 
 APK uji ada di artefak build terbaru (menu Unduh APK
-terbaru), Release prerelease `uji-v0.8`, dan berkas
-`PlaUjiToko-uji-v0.8.apk` di repo ini. PLA Store resmi
+terbaru), Release prerelease `uji-v0.9`, dan berkas
+`PlaUjiToko-uji-v0.9.apk` di repo ini. PLA Store resmi
 tidak berubah sebelum hasil uji di HP dinyatakan beres.
 
 Uji-v0.4 dibangun memakai penyusun Bahasa Nusantara
@@ -77,3 +77,24 @@ atas DEX uji-v0.7 menemukan 3.135 kesalahan jenis;
 atas DEX uji-v0.8 bersih 0 kesalahan dari 367 metode.
 Belum selesai sebelum Bos membuka uji-v0.8 di HP dan
 menyatakan beres.
+
+Uji-v0.8 bisa dibuka di HP Bos (26 Desember 2026
+20.22 WIB), tetapi unduhan gagal sambungan putus di
+tengah dan teks kuning panjang kepotong ke kanan
+layar. Uji-v0.9 memperbaiki dua-duanya: mesin unduhan
+mencoba lagi sendiri dari byte terakhir berkas
+sebagian (Range), berjeda naik 2, 4, 8, 15, lalu 30
+detik, paling banyak 10 kali berturut-turut tanpa
+byte baru, Batal saat menunggu jeda langsung
+membatalkan, gagal akhir hanya sesudah percobaan
+habis dengan sebab jelas; teks gambar dibungkus per
+kata mengikuti lebar layar (`jembatan-dex/
+bungkus.nus`) dan kepala layar memberi ruang baris
+pesan agar tombol pertama tidak menutupnya, label
+TalkBack tetap utuh sekali baca. DEX 1.088.948 byte,
+16 kelas, 371 metode, pemeriksa verifier 0
+kesalahan; APK 1.113.058 byte tanpa `.so`, izin
+tetap 7, tanda tangan v1+v2 kunci PLA resmi.
+Bytecode toko berubah hanya untuk ruang baris pesan
+kepala. Belum selesai sebelum Bos menguji uji-v0.9
+di HP dan menyatakan beres.

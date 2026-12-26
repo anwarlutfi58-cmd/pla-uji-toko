@@ -8,13 +8,55 @@ fungsi tombol_baru(x, y, lebar, tinggi, label, label_akses) {
     catat_tombol(x, y, lebar, tinggi + 6, label_akses)
 }
 
+// Jumlah baris pesan kepala sesudah dibungkus per kata
+// selebar layar, sama hitungan penggambar teks jembatan,
+// agar tombol pertama tidak menutup baris pesan terakhir.
+fungsi baris_pesan_kepala(lebar_layar) {
+    isi tepi = lebar_layar * 0.04
+    isi ukuran = lebar_layar * 0.038
+    isi maks = lantai((lebar_layar - tepi * 2) /
+                      (6 * (ukuran / 10)))
+    jika maks < 1 { maks = 1 }
+    isi baris = 1
+    isi isi_baris = 0
+    untuk kata dalam pisah_teks(pesan, " ") {
+        isi panjang_kata = panjang(kata)
+        jika panjang_kata > maks {
+            jika isi_baris > 0 {
+                baris = baris + 1
+                isi_baris = 0
+            }
+            baris = baris + lantai((panjang_kata - 1) / maks)
+            isi_baris = panjang_kata % maks
+            jika isi_baris == 0 { isi_baris = maks }
+        } kalau tidak jika isi_baris == 0 {
+            isi_baris = panjang_kata
+        } kalau tidak jika isi_baris + 1 + panjang_kata <= maks {
+            isi_baris = isi_baris + 1 + panjang_kata
+        } kalau tidak {
+            baris = baris + 1
+            isi_baris = panjang_kata
+        }
+    }
+    jika baris > 6 { baris = 6 }
+    kembali baris
+}
+
 fungsi gambar_kepala(judul) {
     isi lebar_layar = layar_lebar()
     isi tepi = lebar_layar * 0.04
     gambar_latar(16, 22, 38)
     gambar_teks(tepi, tepi * 0.7, lebar_layar * 0.07,
                 judul, 255, 255, 255)
-    gambar_teks(tepi, tepi * 0.7 + lebar_layar * 0.09,
+    isi y_pesan = tepi * 0.7 + lebar_layar * 0.09
+    gambar_teks(tepi, y_pesan,
                 lebar_layar * 0.038, pesan, 255, 220, 120)
-    kembali tepi * 0.7 + lebar_layar * 0.17
+    isi y_tombol = tepi * 0.7 + lebar_layar * 0.17
+    isi y_sesudah_pesan = y_pesan +
+        baris_pesan_kepala(lebar_layar) *
+        (lebar_layar * 0.038 * 0.85) + lebar_layar * 0.02
+    jika y_sesudah_pesan > y_tombol {
+        y_tombol = y_sesudah_pesan
+    }
+    kembali y_tombol
 }

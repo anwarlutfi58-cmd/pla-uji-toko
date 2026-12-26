@@ -10,20 +10,20 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Ambil APK uji dari repo
-        run: curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors -o PlaUjiToko-uji-v0.8.apk https://raw.githubusercontent.com/anwarlutfi58-cmd/pla-uji-toko/main/PlaUjiToko-uji-v0.8.apk
+        run: curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors -o PlaUjiToko-uji-v0.9.apk https://raw.githubusercontent.com/anwarlutfi58-cmd/pla-uji-toko/main/PlaUjiToko-uji-v0.9.apk
       - name: Periksa hash APK uji
-        run: echo "1da294efa89c6e4a0adae14c2c5e648ab80d78543ce7623875b32e59065cdd6f  PlaUjiToko-uji-v0.8.apk" | sha256sum -c -
+        run: echo "e229713ec5be00da6a172fb381c2ff57d72f34efa9b9873c3aa34896b85ff7b5  PlaUjiToko-uji-v0.9.apk" | sha256sum -c -
       - name: Unggah artefak APK
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: PlaUjiToko
-          path: PlaUjiToko-uji-v0.8.apk
+          path: PlaUjiToko-uji-v0.9.apk
           if-no-files-found: error
           retention-days: 90
       - name: Unggah ke Release prerelease
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
           GH_REPO: anwarlutfi58-cmd/pla-uji-toko
         run: |
-          gh release view uji-v0.8 >/dev/null 2>&1 || gh release create uji-v0.8 --prerelease --title "PlaUjiToko uji v0.8 (perbaikan crash uji-v0.7)" --notes "Perbaikan crash uji-v0.7 saat dibuka di HP: backend DEX sekarang mengeluarkan check-cast sebelum penerima/argumen jenis khusus dan invoke-interface untuk antarmuka, sehingga verifier ART menerima kelas Program; pintu masuk Android menampilkan sebab gagal sebagai teks terbaca TalkBack bila tetap gagal. DEX 1.063.876 byte, 16 kelas, 367 metode, pemeriksa verifier bersih 0 kesalahan; APK 1.086.950 byte tanpa pustaka asli, bytecode toko dan tampilan tidak berubah, izin tetap 7, tanda tangan v1+v2 kunci PLA resmi. Aplikasi uji terpisah, bukan PLA Store resmi. Belum selesai sebelum dibuka di HP dan dinyatakan beres."
-          gh release upload uji-v0.8 PlaUjiToko-uji-v0.8.apk --clobber
+          gh release view uji-v0.9 >/dev/null 2>&1 || gh release create uji-v0.9 --prerelease --title "PlaUjiToko uji v0.9 (unduhan lanjut otomatis, teks terbungkus)" --notes "Perbaikan temuan uji HP uji-v0.8: unduhan yang putus di tengah sekarang mencoba lagi sendiri dari byte terakhir berkas sebagian, berjeda naik 2 sampai 30 detik, paling banyak 10 kali berturut-turut tanpa byte baru, Batal saat menunggu langsung membatalkan; teks panjang dibungkus per kata mengikuti lebar layar dan kepala layar memberi ruang baris pesan, label TalkBack tetap utuh. DEX 1.088.948 byte, 16 kelas, 371 metode, pemeriksa verifier 0 kesalahan; APK 1.113.058 byte tanpa pustaka asli, izin tetap 7, tanda tangan v1+v2 kunci PLA resmi. Aplikasi uji terpisah, bukan PLA Store resmi. Belum selesai sebelum diuji di HP dan dinyatakan beres."
+          gh release upload uji-v0.9 PlaUjiToko-uji-v0.9.apk --clobber

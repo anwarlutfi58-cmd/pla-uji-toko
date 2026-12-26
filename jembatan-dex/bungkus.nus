@@ -1,0 +1,65 @@
+// Bagian: bungkus teks gambar ke baris-baris yang muat
+// di layar. Fungsi murni: hanya memakai bawaan dasar
+// (panjang, potong_teks, tambah, lantai), tidak menyentuh
+// kanvas, tombol, atau label TalkBack. Label akses tetap
+// utuh di tombol/status, bukan di gambar teks ini.
+//
+// jb_baris_teks(teks, maks_huruf) mengembalikan daftar
+// baris terbungkus per kata: kata tidak dipecah selama
+// muat, kata yang lebih panjang dari maks_huruf dipotong
+// paksa menjadi potongan selebar maks_huruf (sisa
+// potongannya menjadi awal baris berikutnya), dan tanda
+// baris baru yang sudah ada di teks dihormati, termasuk
+// baris kosong. Tidak ada kata yang hilang; spasi
+// berurutan dirapikan menjadi satu spasi antar kata.
+fungsi jb_baris_teks(teks, maks_huruf) {
+    jika bukan (maks_huruf >= 1) { maks_huruf = 1 }
+    maks_huruf = lantai(maks_huruf)
+    isi hasil = []
+    isi baris = ""
+    isi kata = ""
+    isi i = 0
+    // i berjalan sampai panjang(teks) inklusif; langkah
+    // terakhir adalah penutup agar kata terakhir ikut
+    // dimasukkan ke baris.
+    selama i <= panjang(teks) {
+        isi huruf = ""
+        jika i < panjang(teks) {
+            huruf = potong_teks(teks, i, i + 1)
+        }
+        jika huruf == " " atau huruf == "\n" atau
+                i == panjang(teks) {
+            // Masukkan kata yang terkumpul ke baris ini,
+            // atau ke baris berikutnya bila tidak muat.
+            selama panjang(kata) > 0 {
+                jika panjang(baris) == 0 {
+                    jika panjang(kata) <= maks_huruf {
+                        baris = kata
+                        kata = ""
+                    } kalau tidak {
+                        tambah(hasil, potong_teks(kata, 0,
+                            maks_huruf))
+                        kata = potong_teks(kata,
+                            maks_huruf, panjang(kata))
+                    }
+                } kalau tidak jika panjang(baris) + 1 +
+                        panjang(kata) <= maks_huruf {
+                    baris = baris + " " + kata
+                    kata = ""
+                } kalau tidak {
+                    tambah(hasil, baris)
+                    baris = ""
+                }
+            }
+            jika huruf == "\n" {
+                tambah(hasil, baris)
+                baris = ""
+            }
+        } kalau tidak {
+            kata = kata + huruf
+        }
+        i = i + 1
+    }
+    tambah(hasil, baris)
+    kembali hasil
+}

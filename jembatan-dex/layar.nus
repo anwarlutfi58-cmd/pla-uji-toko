@@ -73,29 +73,47 @@ fungsi mentah_gambar_kotak_bulat(x, y, l, t,
     kembali kosong
 }
 
+// Teks dibungkus per kata agar tidak keluar tepi kanan
+// layar: lebar tersedia adalah lebar layar (JB_LEBAR,
+// cadangan 1080 bila belum terisi) dikurangi x dan tepi
+// kanan 4 persen lebar layar, sama dengan tepi kiri yang
+// dipakai kepala layar. Maksimum huruf per baris dihitung
+// dari maju huruf 6 * skala. Tiap baris berikutnya turun
+// sebesar ukuran * 0.85, sama seperti tanda baris baru
+// sebelumnya. Label TalkBack tidak disentuh di sini;
+// label utuh tetap di tombol/status.
 fungsi mentah_gambar_teks(x, y, ukuran, teks_gambar,
         r, g, b) {
     jika JB_KANVAS == kosong { kembali kosong }
     isi skala = ukuran / 10
     jika bukan (skala >= 1) { skala = 1 }
     jika skala > 64 { skala = 64 }
-    isi kursor = x
+    isi lebar_layar = JB_LEBAR
+    jika bukan (lebar_layar > 0) { lebar_layar = 1080 }
+    isi lebar_tersedia = lebar_layar - x -
+        lebar_layar * 0.04
+    isi maks_huruf = lantai(lebar_tersedia / (6 * skala))
+    jika bukan (maks_huruf >= 1) { maks_huruf = 1 }
     isi yy = y
     coba {
         jb_atur_cat(r, g, b)
-        isi i = 0
-        selama i < panjang(teks_gambar) {
-            isi kode = kode_byte(potong_teks(teks_gambar, i,
-                i + 1))
-            jika kode == 10 {
-                kursor = x
-                yy = yy + ukuran * 0.85
-            } kalau tidak {
+        isi daftar_baris = jb_baris_teks(teks_gambar,
+            maks_huruf)
+        isi n = 0
+        selama n < panjang(daftar_baris) {
+            isi baris = daftar_baris[n]
+            isi kursor = x
+            isi i = 0
+            selama i < panjang(baris) {
+                isi kode = kode_byte(potong_teks(baris, i,
+                    i + 1))
                 jb_gambar_huruf(kursor, yy, skala,
                     jb_pola_huruf(kode))
                 kursor = kursor + 6 * skala
+                i = i + 1
             }
-            i = i + 1
+            yy = yy + ukuran * 0.85
+            n = n + 1
         }
     } tangkap galat {
         x = x
