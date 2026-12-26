@@ -1,0 +1,388 @@
+// Bagian: JSON. Pengurai dan penulis JSON sendiri yang
+// menghasilkan/membaca nilai berlabel langsung, dengan tata
+// bahasa sama seperti VM C: tak sah menghasilkan kosong,
+// kedalaman lebih 128 gagal, pasangan pengganti \u yang
+// rusak menjadi U+FFFD, angka diurai strtod lewat angka().
+
+isi JSON_TEKS = ""
+isi JSON_POS = 0
+isi JSON_GAGAL = salah
+
+fungsi json_lewati() {
+    isi n = panjang(JSON_TEKS)
+    selama JSON_POS < n {
+        isi c = potong_teks(JSON_TEKS, JSON_POS, JSON_POS + 1)
+        jika c == " " atau c == "\t" atau c == "\n" atau
+                c == HURUF_BYTE[13] {
+            JSON_POS = JSON_POS + 1
+        } kalau tidak {
+            kembali kosong
+        }
+    }
+    kembali kosong
+}
+
+fungsi json_huruf() {
+    jika JSON_POS >= panjang(JSON_TEKS) { kembali "" }
+    kembali potong_teks(JSON_TEKS, JSON_POS, JSON_POS + 1)
+}
+
+fungsi json_utf8(titik) {
+    jika titik < 128 { kembali HURUF_BYTE[titik] }
+    jika titik < 2048 {
+        kembali HURUF_BYTE[192 + lantai(titik / 64)] +
+            HURUF_BYTE[128 + titik % 64]
+    }
+    jika titik < 65536 {
+        kembali HURUF_BYTE[224 + lantai(titik / 4096)] +
+            HURUF_BYTE[128 + lantai(titik / 64) % 64] +
+            HURUF_BYTE[128 + titik % 64]
+    }
+    kembali HURUF_BYTE[240 + lantai(titik / 262144)] +
+        HURUF_BYTE[128 + lantai(titik / 4096) % 64] +
+        HURUF_BYTE[128 + lantai(titik / 64) % 64] +
+        HURUF_BYTE[128 + titik % 64]
+}
+
+fungsi json_hex4() {
+    jika JSON_POS + 4 > panjang(JSON_TEKS) {
+        JSON_GAGAL = benar
+        kembali 0
+    }
+    isi nilai = 0
+    isi i = 0
+    selama i < 4 {
+        isi k = kode_byte(potong_teks(JSON_TEKS,
+                                      JSON_POS + i,
+                                      JSON_POS + i + 1))
+        isi d = -1
+        jika k >= 48 dan k <= 57 { d = k - 48 }
+        jika k >= 97 dan k <= 102 { d = k - 87 }
+        jika k >= 65 dan k <= 70 { d = k - 55 }
+        jika d < 0 {
+            JSON_GAGAL = benar
+            kembali 0
+        }
+        nilai = nilai * 16 + d
+        i = i + 1
+    }
+    JSON_POS = JSON_POS + 4
+    kembali nilai
+}
+
+fungsi json_teks_urai() {
+    JSON_POS = JSON_POS + 1
+    isi bagian = []
+    isi n = panjang(JSON_TEKS)
+    selama bukan JSON_GAGAL {
+        jika JSON_POS >= n {
+            JSON_GAGAL = benar
+            kembali nilai_kosong()
+        }
+        // Lari teks biasa sampai kutip atau garis miring.
+        isi mulai = JSON_POS
+        isi lari = benar
+        selama lari dan JSON_POS < n {
+            isi k = kode_byte(potong_teks(JSON_TEKS,
+                                          JSON_POS,
+                                          JSON_POS + 1))
+            jika k == 34 atau k == 92 atau k < 32 {
+                lari = salah
+            } kalau tidak {
+                JSON_POS = JSON_POS + 1
+            }
+        }
+        jika JSON_POS > mulai {
+            tambah(bagian, potong_teks(JSON_TEKS, mulai,
+                                       JSON_POS))
+        }
+        jika JSON_POS >= n {
+            JSON_GAGAL = benar
+            kembali nilai_kosong()
+        }
+        isi k = kode_byte(json_huruf())
+        jika k < 32 {
+            JSON_GAGAL = benar
+            kembali nilai_kosong()
+        }
+        JSON_POS = JSON_POS + 1
+        jika k == 34 {
+            kembali nilai_teks(gabung_teks(bagian, ""))
+        }
+        // k == 92: escape.
+        jika JSON_POS >= n {
+            JSON_GAGAL = benar
+            kembali nilai_kosong()
+        }
+        isi esc = json_huruf()
+        JSON_POS = JSON_POS + 1
+        jika esc == "\"" atau esc == "\\" atau esc == "/" {
+            tambah(bagian, esc)
+        } kalau tidak jika esc == "b" {
+            tambah(bagian, HURUF_BYTE[8])
+        } kalau tidak jika esc == "f" {
+            tambah(bagian, HURUF_BYTE[12])
+        } kalau tidak jika esc == "n" {
+            tambah(bagian, "\n")
+        } kalau tidak jika esc == "r" {
+            tambah(bagian, HURUF_BYTE[13])
+        } kalau tidak jika esc == "t" {
+            tambah(bagian, "\t")
+        } kalau tidak jika esc == "u" {
+            isi titik = json_hex4()
+            jika JSON_GAGAL { kembali nilai_kosong() }
+            jika titik >= 55296 dan titik <= 56319 {
+                isi simpan = JSON_POS
+                jika JSON_POS + 2 <= n dan
+                        potong_teks(JSON_TEKS, JSON_POS,
+                                    JSON_POS + 2) == "\\u" {
+                    JSON_POS = JSON_POS + 2
+                    isi rendah = json_hex4()
+                    jika bukan JSON_GAGAL dan rendah >= 56320 dan
+                            rendah <= 57343 {
+                        titik = 65536 +
+                            (titik - 55296) * 1024 +
+                            (rendah - 56320)
+                    } kalau tidak {
+                        JSON_GAGAL = salah
+                        JSON_POS = simpan
+                        titik = 65533
+                    }
+                } kalau tidak {
+                    titik = 65533
+                }
+            } kalau tidak jika titik >= 56320 dan
+                    titik <= 57343 {
+                titik = 65533
+            }
+            tambah(bagian, json_utf8(titik))
+        } kalau tidak {
+            JSON_GAGAL = benar
+            kembali nilai_kosong()
+        }
+    }
+    kembali nilai_kosong()
+}
+
+fungsi json_lewati_angka() {
+    isi lari = benar
+    selama lari dan JSON_POS < panjang(JSON_TEKS) {
+        isi d = kode_byte(json_huruf())
+        jika d < 48 atau d > 57 {
+            lari = salah
+        } kalau tidak {
+            JSON_POS = JSON_POS + 1
+        }
+    }
+    kembali kosong
+}
+
+fungsi json_angka_urai() {
+    isi mulai = JSON_POS
+    isi n = panjang(JSON_TEKS)
+    jika json_huruf() == "-" { JSON_POS = JSON_POS + 1 }
+    isi k = kode_byte(json_huruf())
+    jika k == 48 {
+        JSON_POS = JSON_POS + 1
+    } kalau tidak jika k >= 49 dan k <= 57 {
+        json_lewati_angka()
+    } kalau tidak {
+        JSON_GAGAL = benar
+        kembali nilai_kosong()
+    }
+    jika json_huruf() == "." {
+        JSON_POS = JSON_POS + 1
+        isi d = kode_byte(json_huruf())
+        jika d < 48 atau d > 57 {
+            JSON_GAGAL = benar
+            kembali nilai_kosong()
+        }
+        json_lewati_angka()
+    }
+    jika json_huruf() == "e" atau json_huruf() == "E" {
+        JSON_POS = JSON_POS + 1
+        jika json_huruf() == "+" atau json_huruf() == "-" {
+            JSON_POS = JSON_POS + 1
+        }
+        isi d = kode_byte(json_huruf())
+        jika d < 48 atau d > 57 {
+            JSON_GAGAL = benar
+            kembali nilai_kosong()
+        }
+        json_lewati_angka()
+    }
+    kembali nilai_angka(angka(potong_teks(JSON_TEKS, mulai,
+                                          JSON_POS)))
+}
+
+fungsi json_nilai(kedalaman) {
+    jika kedalaman > 128 {
+        JSON_GAGAL = benar
+        kembali nilai_kosong()
+    }
+    json_lewati()
+    isi c = json_huruf()
+    jika c == "" {
+        JSON_GAGAL = benar
+        kembali nilai_kosong()
+    }
+    jika c == "{" {
+        isi hasil = {}
+        JSON_POS = JSON_POS + 1
+        json_lewati()
+        jika json_huruf() == "}" {
+            JSON_POS = JSON_POS + 1
+            kembali nilai_kamus(hasil)
+        }
+        selama bukan JSON_GAGAL {
+            json_lewati()
+            jika json_huruf() != "\"" {
+                JSON_GAGAL = benar
+                kembali nilai_kosong()
+            }
+            isi nama_kunci = json_teks_urai()
+            jika JSON_GAGAL { kembali nilai_kosong() }
+            json_lewati()
+            jika json_huruf() != ":" {
+                JSON_GAGAL = benar
+                kembali nilai_kosong()
+            }
+            JSON_POS = JSON_POS + 1
+            isi nilai = json_nilai(kedalaman + 1)
+            jika JSON_GAGAL { kembali nilai_kosong() }
+            hasil[nama_kunci[1]] = nilai
+            json_lewati()
+            jika json_huruf() == "," {
+                JSON_POS = JSON_POS + 1
+            } kalau tidak jika json_huruf() == "}" {
+                JSON_POS = JSON_POS + 1
+                kembali nilai_kamus(hasil)
+            } kalau tidak {
+                JSON_GAGAL = benar
+                kembali nilai_kosong()
+            }
+        }
+        kembali nilai_kosong()
+    }
+    jika c == "[" {
+        isi hasil = []
+        JSON_POS = JSON_POS + 1
+        json_lewati()
+        jika json_huruf() == "]" {
+            JSON_POS = JSON_POS + 1
+            kembali nilai_daftar(hasil)
+        }
+        selama bukan JSON_GAGAL {
+            isi nilai = json_nilai(kedalaman + 1)
+            jika JSON_GAGAL { kembali nilai_kosong() }
+            tambah(hasil, nilai)
+            json_lewati()
+            jika json_huruf() == "," {
+                JSON_POS = JSON_POS + 1
+            } kalau tidak jika json_huruf() == "]" {
+                JSON_POS = JSON_POS + 1
+                kembali nilai_daftar(hasil)
+            } kalau tidak {
+                JSON_GAGAL = benar
+                kembali nilai_kosong()
+            }
+        }
+        kembali nilai_kosong()
+    }
+    jika c == "\"" { kembali json_teks_urai() }
+    jika potong_teks(JSON_TEKS, JSON_POS, JSON_POS + 4) ==
+            "true" {
+        JSON_POS = JSON_POS + 4
+        kembali nilai_bool(benar)
+    }
+    jika potong_teks(JSON_TEKS, JSON_POS, JSON_POS + 5) ==
+            "false" {
+        JSON_POS = JSON_POS + 5
+        kembali nilai_bool(salah)
+    }
+    jika potong_teks(JSON_TEKS, JSON_POS, JSON_POS + 4) ==
+            "null" {
+        JSON_POS = JSON_POS + 4
+        kembali nilai_kosong()
+    }
+    kembali json_angka_urai()
+}
+
+fungsi json_urai_nilai(s) {
+    JSON_TEKS = s
+    JSON_POS = 0
+    JSON_GAGAL = salah
+    isi nilai = json_nilai(0)
+    json_lewati()
+    jika JSON_GAGAL atau JSON_POS != panjang(JSON_TEKS) {
+        kembali nilai_kosong()
+    }
+    kembali nilai
+}
+
+fungsi json_escape_teks(s) {
+    isi bagian = ["\""]
+    isi i = 0
+    isi n = panjang(s)
+    isi hex = "0123456789abcdef"
+    selama i < n {
+        isi huruf = potong_teks(s, i, i + 1)
+        isi k = kode_byte(huruf)
+        jika k == 34 {
+            tambah(bagian, "\\\"")
+        } kalau tidak jika k == 92 {
+            tambah(bagian, "\\\\")
+        } kalau tidak jika k == 8 {
+            tambah(bagian, "\\b")
+        } kalau tidak jika k == 12 {
+            tambah(bagian, "\\f")
+        } kalau tidak jika k == 10 {
+            tambah(bagian, "\\n")
+        } kalau tidak jika k == 13 {
+            tambah(bagian, "\\r")
+        } kalau tidak jika k == 9 {
+            tambah(bagian, "\\t")
+        } kalau tidak jika k < 32 {
+            tambah(bagian, "\\u00" +
+                potong_teks(hex, lantai(k / 16),
+                            lantai(k / 16) + 1) +
+                potong_teks(hex, k % 16, k % 16 + 1))
+        } kalau tidak {
+            tambah(bagian, huruf)
+        }
+        i = i + 1
+    }
+    tambah(bagian, "\"")
+    kembali gabung_teks(bagian, "")
+}
+
+fungsi json_tulis_nilai(v, kedalaman) {
+    jika kedalaman > 128 { kembali "null" }
+    jika v[0] == 2 {
+        jika v[1] != 0 { kembali "true" }
+        kembali "false"
+    }
+    jika v[0] == 1 {
+        jika v[1] != v[1] { kembali "null" }
+        kembali teks(v[1])
+    }
+    jika v[0] == 3 { kembali json_escape_teks(v[1]) }
+    jika v[0] == 4 {
+        isi bagian = []
+        untuk butir dalam v[1] {
+            tambah(bagian,
+                   json_tulis_nilai(butir, kedalaman + 1))
+        }
+        kembali "[" + gabung_teks(bagian, ",") + "]"
+    }
+    jika v[0] == 5 {
+        isi bagian = []
+        untuk nama_kunci dalam v[1] {
+            tambah(bagian, json_escape_teks(nama_kunci) + ":" +
+                json_tulis_nilai(v[1][nama_kunci],
+                                 kedalaman + 1))
+        }
+        kembali "{" + gabung_teks(bagian, ",") + "}"
+    }
+    kembali "null"
+}

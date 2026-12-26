@@ -1,0 +1,93 @@
+// Bagian: tuan rumah tiruan toko untuk bukti di komputer.
+// Setiap panggilan dicatat satu baris "HOST nama arg..." dan
+// jawabannya tetap, sama persis dengan harness VM C pembanding
+// (uji-runtime/harness_vm_c.c). Tahap berikutnya bagian ini
+// diganti jembatan Android sungguhan; antarmukanya tetap:
+// panggil_tuan_rumah(nama, args berlabel) -> nilai berlabel.
+// Isi hanya kebutuhan toko: layar, katalog, unduhan, pasang,
+// lepas, buka, notifikasi. Tidak ada kamera, mikrofon,
+// sensor, Bluetooth, atau equalizer.
+
+isi VERSI_TERPASANG = {
+    "id.pla.manager": 100,
+    "id.pla.game": 200,
+    "id.pla.store": 300
+}
+isi KEADAAN_UNDUH = "diam"
+
+fungsi panggil_tuan_rumah(nama, args) {
+    isi bagian = ["HOST", nama]
+    untuk butir dalam args {
+        tambah(bagian, nilai_ke_teks(butir))
+    }
+    cetak(gabung_teks(bagian, " "))
+    jika nama == "layar_lebar" { kembali nilai_angka(1080) }
+    jika nama == "layar_tinggi" { kembali nilai_angka(2400) }
+    jika nama == "folder_aplikasi" { kembali nilai_teks(".") }
+    jika nama == "toko_abi" {
+        kembali nilai_teks("arm64-v8a")
+    }
+    jika nama == "toko_versi_terpasang" {
+        isi paket = arg_teks(args, 0)
+        jika ada(VERSI_TERPASANG, paket) {
+            kembali nilai_angka(VERSI_TERPASANG[paket])
+        }
+        kembali nilai_angka(-1)
+    }
+    jika nama == "internet_ambil" {
+        kembali nilai_teks(baca_berkas("katalog-jaringan.json"))
+    }
+    jika nama == "toko_unduh" {
+        KEADAAN_UNDUH = "mengunduh1"
+        kembali nilai_teks("status=ok;keadaan=mengunduh")
+    }
+    jika nama == "toko_unduh_status" {
+        jika KEADAAN_UNDUH == "mengunduh1" {
+            KEADAAN_UNDUH = "mengunduh2"
+            kembali nilai_teks("keadaan=mengunduh;persen=50;" +
+                "byte=5242880;total=10485760;" +
+                "kecepatan=1048576;sisa_detik=5")
+        }
+        jika KEADAAN_UNDUH == "mengunduh2" {
+            KEADAAN_UNDUH = "selesai"
+            kembali nilai_teks("keadaan=selesai;persen=100;" +
+                "byte=10485760;total=10485760;" +
+                "kecepatan=1048576;sisa_detik=0")
+        }
+        jika KEADAAN_UNDUH == "batal" {
+            kembali nilai_teks("keadaan=dibatalkan;persen=50;" +
+                "byte=5242880;total=10485760;" +
+                "kecepatan=0;sisa_detik=0")
+        }
+        kembali nilai_teks("keadaan=diam;persen=0;byte=0;" +
+            "total=0;kecepatan=0;sisa_detik=0")
+    }
+    jika nama == "toko_unduh_batal" {
+        KEADAAN_UNDUH = "batal"
+        kembali nilai_kosong()
+    }
+    jika nama == "toko_pasang" {
+        kembali nilai_teks("status=ok")
+    }
+    jika nama == "toko_status" {
+        kembali nilai_teks("Pemasangan selesai (tiruan)")
+    }
+    jika nama == "toko_buka" { kembali nilai_angka(1) }
+    jika nama == "toko_lepas" { kembali nilai_kosong() }
+    jika nama == "toko_notifikasi" { kembali nilai_kosong() }
+    jika nama == "toko_notifikasi_hapus" {
+        kembali nilai_kosong()
+    }
+    jika nama == "toko_jadwal_periksa" {
+        kembali nilai_kosong()
+    }
+    jika nama == "gambar_latar" { kembali nilai_kosong() }
+    jika nama == "gambar_kotak" { kembali nilai_kosong() }
+    jika nama == "gambar_kotak_bulat" {
+        kembali nilai_kosong()
+    }
+    jika nama == "gambar_teks" { kembali nilai_kosong() }
+    jika nama == "catat_tombol" { kembali nilai_kosong() }
+    jika nama == "catat_status" { kembali nilai_kosong() }
+    kembali nilai_angka(0)
+}

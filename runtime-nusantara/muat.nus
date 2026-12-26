@@ -1,0 +1,167 @@
+// Bagian: memuat bytecode .nbc format NUS1 persis VM C:
+// konstanta berjenis, definisi fungsi, instruksi opcode +
+// operand int32. Batas jumlah sama seperti VM C. Sesudah
+// termuat, __awal dijalankan sekali di lingkup global.
+
+isi KONSTANTA = []
+isi FUNGSI = []
+isi OPCODE = []
+isi OPERAND = []
+isi LINGKUP_GLOBAL = []
+isi VM_GALAT = ""
+isi VM_GAGAL = salah
+
+isi MUAT_BYTE = []
+isi MUAT_POS = 0
+isi MUAT_GAGAL = salah
+
+fungsi muat_u8() {
+    jika MUAT_POS + 1 > panjang(MUAT_BYTE) {
+        MUAT_GAGAL = benar
+        kembali 0
+    }
+    isi v = MUAT_BYTE[MUAT_POS]
+    MUAT_POS = MUAT_POS + 1
+    kembali v
+}
+
+fungsi muat_u32() {
+    jika MUAT_POS + 4 > panjang(MUAT_BYTE) {
+        MUAT_GAGAL = benar
+        kembali 0
+    }
+    isi v = u32_pada(MUAT_BYTE, MUAT_POS)
+    MUAT_POS = MUAT_POS + 4
+    kembali v
+}
+
+fungsi muat_teks() {
+    isi n = muat_u32()
+    jika MUAT_GAGAL atau MUAT_POS + n > panjang(MUAT_BYTE) {
+        MUAT_GAGAL = benar
+        kembali ""
+    }
+    isi bagian = []
+    isi i = 0
+    selama i < n {
+        tambah(bagian, HURUF_BYTE[MUAT_BYTE[MUAT_POS + i]])
+        i = i + 1
+    }
+    MUAT_POS = MUAT_POS + n
+    kembali gabung_teks(bagian, "")
+}
+
+fungsi cari_fungsi(nama) {
+    isi i = 0
+    selama i < panjang(FUNGSI) {
+        jika FUNGSI[i][0] == nama { kembali i }
+        i = i + 1
+    }
+    kembali -1
+}
+
+fungsi muat_bytecode(data_teks) {
+    KONSTANTA = []
+    FUNGSI = []
+    OPCODE = []
+    OPERAND = []
+    LINGKUP_GLOBAL = [{}, []]
+    VM_GALAT = ""
+    VM_GAGAL = salah
+    BENIH_ACAK = 123456789
+    MUAT_BYTE = daftar_byte_dari_teks(data_teks)
+    MUAT_POS = 0
+    MUAT_GAGAL = salah
+    jika panjang(MUAT_BYTE) < 4 atau MUAT_BYTE[0] != 78 atau
+            MUAT_BYTE[1] != 85 atau MUAT_BYTE[2] != 83 atau
+            MUAT_BYTE[3] != 49 {
+        VM_GALAT = "bytecode tidak diawali NUS1"
+        kembali salah
+    }
+    MUAT_POS = 4
+    isi jumlah = muat_u32()
+    jika MUAT_GAGAL atau jumlah > 1000000 {
+        VM_GALAT = "konstanta rusak"
+        kembali salah
+    }
+    isi i = 0
+    selama i < jumlah dan bukan MUAT_GAGAL {
+        isi jenis = muat_u8()
+        jika jenis == 0 {
+            jika MUAT_POS + 8 > panjang(MUAT_BYTE) {
+                MUAT_GAGAL = benar
+            } kalau tidak {
+                tambah(KONSTANTA,
+                       nilai_angka(f64_pada(MUAT_BYTE,
+                                            MUAT_POS)))
+                MUAT_POS = MUAT_POS + 8
+            }
+        } kalau tidak jika jenis == 1 {
+            tambah(KONSTANTA, nilai_teks(muat_teks()))
+        } kalau tidak jika jenis == 2 {
+            tambah(KONSTANTA,
+                   nilai_bool(muat_u8() != 0))
+        } kalau tidak jika jenis == 3 {
+            tambah(KONSTANTA, nilai_kosong())
+        } kalau tidak {
+            MUAT_GAGAL = benar
+        }
+        i = i + 1
+    }
+    jika MUAT_GAGAL {
+        VM_GALAT = "konstanta rusak"
+        kembali salah
+    }
+    jumlah = muat_u32()
+    jika MUAT_GAGAL atau jumlah > 100000 {
+        VM_GALAT = "fungsi rusak"
+        kembali salah
+    }
+    i = 0
+    selama i < jumlah dan bukan MUAT_GAGAL {
+        isi nama_fungsi = muat_teks()
+        isi jumlah_param = muat_u32()
+        jika jumlah_param > 64 {
+            MUAT_GAGAL = benar
+        } kalau tidak {
+            isi param = []
+            isi j = 0
+            selama j < jumlah_param dan bukan MUAT_GAGAL {
+                tambah(param, muat_teks())
+                j = j + 1
+            }
+            isi masuk = muat_u32()
+            tambah(FUNGSI, [nama_fungsi, param, masuk])
+        }
+        i = i + 1
+    }
+    jika MUAT_GAGAL {
+        VM_GALAT = "fungsi rusak"
+        kembali salah
+    }
+    jumlah = muat_u32()
+    jika MUAT_GAGAL atau jumlah > 10000000 {
+        VM_GALAT = "instruksi rusak"
+        kembali salah
+    }
+    i = 0
+    selama i < jumlah dan bukan MUAT_GAGAL {
+        tambah(OPCODE, muat_u8())
+        jika MUAT_POS + 4 > panjang(MUAT_BYTE) {
+            MUAT_GAGAL = benar
+        } kalau tidak {
+            tambah(OPERAND, i32_pada(MUAT_BYTE, MUAT_POS))
+            MUAT_POS = MUAT_POS + 4
+        }
+        i = i + 1
+    }
+    jika MUAT_GAGAL {
+        VM_GALAT = "instruksi rusak"
+        kembali salah
+    }
+    jika cari_fungsi("__awal") >= 0 {
+        panggil_vm("__awal", [])
+        jika VM_GAGAL { kembali salah }
+    }
+    kembali benar
+}

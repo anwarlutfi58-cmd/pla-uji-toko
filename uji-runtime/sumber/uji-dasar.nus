@@ -1,0 +1,119 @@
+// Program uji tamu: opcode dan bawaan di luar kebutuhan
+// toko, supaya VM Nusantara terbukti lengkap, bukan hanya
+// cukup untuk toko. Keluaran harus sama persis di VM C dan
+// VM Nusantara.
+
+kelas Hewan {
+    isi nama = "tanpa nama"
+    isi kaki = [4]
+    fungsi buat(nama) {
+        ini.nama = nama
+    }
+    fungsi sapa() {
+        kembali "Halo " + ini.nama
+    }
+}
+
+kelas Kucing turunan dari Hewan {
+    isi suara = "meong"
+    fungsi sapa() {
+        kembali "Kucing " + ini.nama + " " + ini.suara
+    }
+}
+
+fungsi buat_penghitung(awal) {
+    isi n = awal
+    fungsi naik() {
+        n = n + 1
+        kembali n
+    }
+    kembali naik
+}
+
+fungsi bagi(a, b) {
+    jika b == 0 { lempar {"kode": 7, pesan: "pembagi nol"} }
+    kembali a / b
+}
+
+isi global_uji = 10
+
+fungsi utama() {
+    cetak("aritmetika", 2 + 3 * 4, 17 % 5, -7 % 3, 10 / 4)
+    cetak("banding", 3 < 4, "abc" < "abd", benar == 1,
+          kosong == kosong, [1] == [1])
+    isi daftar = [3, 1, 2]
+    tambah(daftar, 4)
+    daftar[0] = 9
+    cetak("daftar", daftar, panjang(daftar), daftar[9])
+    cetak("gabung daftar", [1, 2] + [3])
+    isi kamus_uji = {"bass": 80, vokal: 65}
+    kamus_uji["treble"] = 70
+    kamus_uji.bass = 85
+    cetak("kamus", kamus_uji, kunci(kamus_uji),
+          ada(kamus_uji, "vokal"), panjang(kamus_uji))
+    hapus(kamus_uji, "vokal")
+    cetak("kamus sesudah hapus", kamus_uji, kamus_uji[0],
+          kamus_uji[1])
+    untuk nama_kunci dalam kamus_uji {
+        cetak("kunci", nama_kunci, kamus_uji[nama_kunci])
+    }
+    isi hitung = buat_penghitung(40)
+    cetak("closure", hitung(), hitung())
+    isi kali = fungsi(x) { kembali x * 3 }
+    cetak("fungsi nilai", kali(14))
+    isi k = baru Kucing("Milo")
+    isi h = baru Hewan("Budi")
+    tambah(k.kaki, 99)
+    cetak("kelas", k.sapa(), h.sapa(), k, Kucing, h.kaki)
+    isi sapa_k = k.sapa
+    cetak("metode terikat", sapa_k(), ada(k, "sapa"))
+    coba {
+        cetak(bagi(10, 0))
+    } tangkap galat {
+        cetak("tangkap", galat.pesan, galat.kode)
+    }
+    coba {
+        isi z = 1 / 0
+        cetak(z)
+    } tangkap galat2 {
+        cetak("tangkap bagi nol", galat2)
+    }
+    cetak("teks", huruf_besar("abc"), huruf_kecil("AbC"),
+          potong_teks("nusantara", 2, 5),
+          ganti_teks("a-b-a", "a", "x"),
+          pisah_teks("a;b;c", ";"),
+          gabung_teks(["a", "b"], "-"),
+          mengandung("nusantara", "san"),
+          mulai_dengan("nusantara", "nus"),
+          akhir_dengan("nusantara", "tara"),
+          rapikan_teks("  rapi  "), ulang_teks("ab", 3))
+    cetak("angka", mutlak(-5), akar(144), pangkat(2, 10),
+          lantai(3.9), bulat(3.5), bulat(-3.5), min(4, 9),
+          maks(4, 9), batas_angka(15, 0, 10),
+          tanda_angka(-2), angka("42.5"), angka("bukan"),
+          teks(3.25), teks(benar), teks(kosong))
+    benih_acak(123)
+    cetak("acak", acak(), acak())
+    isi t = tanggal_dari(1767225600)
+    cetak("tanggal", t.tahun, t.bulan, t.tanggal, t.jam,
+          t.hari, epoch_dari(2026, 1, 1, 0, 0, 0))
+    cetak("keamanan", sidik_sha256("nusantara"),
+          kode64("halo"), dekode64("aGFsbw=="))
+    isi j = json_urai("{\"nama\": \"toko\", \"nilai\": " +
+        "[1, 2.5, true, null], \"dalam\": {\"x\": \"a\\nb\"}}")
+    cetak("json", j.nama, j.nilai, j.dalam.x, json_teks(j))
+    cetak("json rusak", json_urai("{rusak"), json_urai(""))
+    cetak("rentang", rentang(2, 6), panjang(rentang(0, 0)))
+    global_uji = global_uji + 5
+    cetak("global", global_uji)
+    isi i = 0
+    isi jumlah = 0
+    selama i < 5 {
+        jumlah = jumlah + i
+        i = i + 1
+    }
+    cetak("selama", jumlah)
+    cetak("logika", benar dan salah, benar atau salah,
+          bukan benar, bukan 0, bukan "isi")
+    kembali 42
+}

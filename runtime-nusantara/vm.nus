@@ -1,0 +1,197 @@
+// Bagian: inti VM. Pelaksana bytecode 38 opcode dengan
+// semantik sama seperti VM C: lingkup berantai dengan
+// cadangan global, bingkai panggilan, penangkap coba yang
+// melintasi fungsi, closure berbagi lingkup, kelas dengan
+// pewarisan dan bidang bawaan disalin dalam, batas langkah
+// dan kedalaman sama. Tumpukan dan bingkai memakai indeks
+// jumlah agar ambil/dorong tidak perlu menghapus unsur.
+
+isi TUMPUKAN = []
+isi SP = 0
+isi BINGKAI = []
+isi JUMLAH_BINGKAI = 0
+isi PENANGKAP = []
+isi JUMLAH_PENANGKAP = 0
+isi PC = 0
+isi VM_SELESAI = salah
+isi VM_KEMBALIAN = []
+isi NILAI_LEMPAR = []
+
+fungsi dorong(v) {
+    jika SP < panjang(TUMPUKAN) {
+        TUMPUKAN[SP] = v
+    } kalau tidak {
+        tambah(TUMPUKAN, v)
+    }
+    SP = SP + 1
+    kembali kosong
+}
+
+fungsi dasar_saat_ini() {
+    kembali BINGKAI[JUMLAH_BINGKAI - 1][2]
+}
+
+fungsi ambil() {
+    jika SP > dasar_saat_ini() {
+        SP = SP - 1
+        kembali TUMPUKAN[SP]
+    }
+    kembali nilai_kosong()
+}
+
+fungsi lingkup_buat(induk) {
+    kembali [{}, induk]
+}
+
+// Lingkup pemilik nama, atau [] bila tidak ada.
+fungsi cari_variabel(lingkup, nama_var) {
+    isi l = lingkup
+    selama panjang(l) > 0 {
+        jika ada(l[0], nama_var) { kembali l }
+        l = l[1]
+    }
+    kembali []
+}
+
+fungsi atur_variabel(lingkup, nama_var, nilai) {
+    isi vars = lingkup[0]
+    vars[nama_var] = nilai
+    kembali kosong
+}
+
+fungsi bingkai_baru(alamat_kembali, lingkup, dasar,
+                    ada_hasil, hasil_objek) {
+    isi b = [alamat_kembali, lingkup, dasar, ada_hasil,
+             hasil_objek]
+    jika JUMLAH_BINGKAI < panjang(BINGKAI) {
+        BINGKAI[JUMLAH_BINGKAI] = b
+    } kalau tidak {
+        tambah(BINGKAI, b)
+    }
+    JUMLAH_BINGKAI = JUMLAH_BINGKAI + 1
+    kembali kosong
+}
+
+fungsi penangkap_baru(alamat, dasar) {
+    isi p = [JUMLAH_BINGKAI - 1, alamat, dasar]
+    jika JUMLAH_PENANGKAP < panjang(PENANGKAP) {
+        PENANGKAP[JUMLAH_PENANGKAP] = p
+    } kalau tidak {
+        tambah(PENANGKAP, p)
+    }
+    JUMLAH_PENANGKAP = JUMLAH_PENANGKAP + 1
+    kembali kosong
+}
+
+fungsi tangani_lempar() {
+    jika JUMLAH_PENANGKAP > 0 {
+        JUMLAH_PENANGKAP = JUMLAH_PENANGKAP - 1
+        isi p = PENANGKAP[JUMLAH_PENANGKAP]
+        JUMLAH_BINGKAI = p[0] + 1
+        SP = p[2]
+        PC = p[1]
+        dorong(NILAI_LEMPAR)
+        kembali benar
+    }
+    VM_GALAT = nilai_ke_teks(NILAI_LEMPAR)
+    VM_GAGAL = benar
+    VM_SELESAI = benar
+    kembali salah
+}
+
+fungsi nama_konstanta(operand) {
+    jika operand >= 0 dan operand < panjang(KONSTANTA) dan
+            KONSTANTA[operand][0] == 3 {
+        kembali KONSTANTA[operand][1]
+    }
+    kembali ""
+}
+
+fungsi ada_nama_konstanta(operand) {
+    kembali operand >= 0 dan operand < panjang(KONSTANTA) dan
+        KONSTANTA[operand][0] == 3
+}
+
+// Kumpulkan argc argumen puncak tumpukan lalu buang dari
+// tumpukan, tidak melewati dasar bingkai.
+fungsi kumpulkan_argumen(argc) {
+    isi hasil = []
+    isi dasar = dasar_saat_ini()
+    isi i = 0
+    selama i < argc {
+        isi posisi = SP - argc + i
+        jika posisi >= dasar dan posisi < SP {
+            tambah(hasil, TUMPUKAN[posisi])
+        } kalau tidak {
+            tambah(hasil, nilai_kosong())
+        }
+        i = i + 1
+    }
+    SP = SP - argc
+    jika SP < dasar { SP = dasar }
+    kembali hasil
+}
+
+fungsi isi_parameter(lingkup, param, args, geser, terikat) {
+    isi i = 0
+    selama i < panjang(param) {
+        isi v = nilai_kosong()
+        jika geser > 0 dan i == 0 {
+            v = terikat
+        } kalau tidak jika i - geser < panjang(args) {
+            v = args[i - geser]
+        }
+        atur_variabel(lingkup, param[i], v)
+        i = i + 1
+    }
+    kembali kosong
+}
+
+fungsi panggil_vm(nama, args) {
+    isi idx = cari_fungsi(nama)
+    VM_GAGAL = salah
+    jika idx < 0 {
+        VM_GALAT = "fungsi tidak ditemukan"
+        VM_GAGAL = benar
+        kembali nilai_kosong()
+    }
+    TUMPUKAN = []
+    SP = 0
+    BINGKAI = []
+    JUMLAH_BINGKAI = 0
+    PENANGKAP = []
+    JUMLAH_PENANGKAP = 0
+    VM_SELESAI = salah
+    VM_KEMBALIAN = nilai_kosong()
+    isi f = FUNGSI[idx]
+    isi lingkup_awal = lingkup_buat([])
+    jika nama == "__awal" atau nama == "awal" atau
+            nama == "__global" {
+        lingkup_awal = LINGKUP_GLOBAL
+    }
+    isi_parameter(lingkup_awal, f[1], args, 0,
+                  nilai_kosong())
+    bingkai_baru(-1, lingkup_awal, 0, salah, nilai_kosong())
+    PC = f[2]
+    isi langkah = 0
+    selama bukan VM_SELESAI {
+        langkah = langkah + 1
+        jika langkah > 200000000 {
+            VM_GALAT = "terlalu banyak langkah " +
+                "(perulangan tak berujung?)"
+            VM_GAGAL = benar
+            VM_SELESAI = benar
+        } kalau tidak jika PC < 0 atau
+                PC >= panjang(OPCODE) {
+            VM_GALAT = "alamat instruksi di luar jangkauan"
+            VM_GAGAL = benar
+            VM_SELESAI = benar
+        } kalau tidak {
+            isi op = OPCODE[PC]
+            isi operand = OPERAND[PC]
+            PC = PC + 1
+            jalankan_opcode(op, operand)
+        }
+    }
+    kembali VM_KEMBALIAN
+}

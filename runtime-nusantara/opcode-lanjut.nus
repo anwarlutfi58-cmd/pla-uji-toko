@@ -1,0 +1,285 @@
+// Bagian: opcode 22..37, panggilan, wadah, kelas, coba.
+
+fungsi jalankan_opcode_lanjut(op, operand) {
+    isi lingkup = BINGKAI[JUMLAH_BINGKAI - 1][1]
+    jika op == 22 {
+        isi fidx = lantai(operand / 256)
+        isi argc = operand % 256
+        jika fidx < 0 atau fidx >= panjang(FUNGSI) {
+            galat_vm("fungsi panggilan rusak")
+            kembali kosong
+        }
+        jika JUMLAH_BINGKAI >= 1024 {
+            galat_vm("rekursi terlalu dalam")
+            kembali kosong
+        }
+        isi f = FUNGSI[fidx]
+        isi args = kumpulkan_argumen(argc)
+        isi lingkup_baru = lingkup_buat([])
+        isi_parameter(lingkup_baru, f[1], args, 0,
+                      nilai_kosong())
+        bingkai_baru(PC, lingkup_baru, SP, salah,
+                     nilai_kosong())
+        PC = f[2]
+        kembali kosong
+    }
+    jika op == 23 atau op == 28 {
+        isi kidx = lantai(operand / 256)
+        isi argc = operand % 256
+        jika bukan ada_nama_konstanta(kidx) {
+            galat_vm("nama panggilan rusak")
+            kembali kosong
+        }
+        isi nama_fn = nama_konstanta(kidx)
+        isi args = kumpulkan_argumen(argc)
+        jika op == 23 {
+            dorong(panggil_bawaan(nama_fn, args))
+        } kalau tidak {
+            dorong(panggil_tuan_rumah(nama_fn, args))
+        }
+        kembali kosong
+    }
+    jika op == 24 {
+        selama JUMLAH_PENANGKAP > 0 dan
+                PENANGKAP[JUMLAH_PENANGKAP - 1][0] ==
+                    JUMLAH_BINGKAI - 1 {
+            JUMLAH_PENANGKAP = JUMLAH_PENANGKAP - 1
+        }
+        isi v = ambil()
+        isi keluar = BINGKAI[JUMLAH_BINGKAI - 1]
+        SP = keluar[2]
+        jika keluar[3] { v = keluar[4] }
+        JUMLAH_BINGKAI = JUMLAH_BINGKAI - 1
+        jika JUMLAH_BINGKAI <= 0 {
+            VM_KEMBALIAN = v
+            VM_SELESAI = benar
+        } kalau tidak {
+            PC = keluar[0]
+            dorong(v)
+        }
+        kembali kosong
+    }
+    jika op == 25 {
+        isi mulai = SP - operand
+        jika mulai < dasar_saat_ini() {
+            mulai = dasar_saat_ini()
+        }
+        isi hasil = []
+        isi i = mulai
+        selama i < SP {
+            tambah(hasil, TUMPUKAN[i])
+            i = i + 1
+        }
+        SP = mulai
+        dorong(nilai_daftar(hasil))
+        kembali kosong
+    }
+    jika op == 26 {
+        isi indeks = ambil()
+        isi wadah = ambil()
+        isi k = lantai(nilai_ke_angka(indeks))
+        isi v = nilai_kosong()
+        jika wadah[0] == 5 {
+            jika indeks[0] == 3 {
+                jika ada(wadah[1], indeks[1]) {
+                    v = wadah[1][indeks[1]]
+                }
+            } kalau tidak {
+                isi daftar_kunci = []
+                untuk nama_kunci dalam wadah[1] {
+                    tambah(daftar_kunci, nama_kunci)
+                }
+                jika k >= 0 dan k < panjang(daftar_kunci) {
+                    v = nilai_teks(daftar_kunci[k])
+                }
+            }
+        }
+        jika wadah[0] == 7 dan indeks[0] == 3 {
+            v = ambil_atribut(wadah, indeks[1])
+        }
+        jika wadah[0] == 4 {
+            jika k >= 0 dan k < panjang(wadah[1]) {
+                v = wadah[1][k]
+            }
+        }
+        jika wadah[0] == 3 {
+            jika k >= 0 dan k < panjang(wadah[1]) {
+                v = nilai_teks(potong_teks(wadah[1], k, k + 1))
+            }
+        }
+        dorong(v)
+        kembali kosong
+    }
+    jika op == 27 {
+        isi nilai = ambil()
+        isi indeks = ambil()
+        isi wadah = ambil()
+        isi k = lantai(nilai_ke_angka(indeks))
+        jika wadah[0] == 4 dan k >= 0 dan
+                k < panjang(wadah[1]) {
+            isi isi_daftar = wadah[1]
+            isi_daftar[k] = nilai
+        }
+        jika (wadah[0] == 5 atau wadah[0] == 7) dan
+                indeks[0] == 3 {
+            atur_atribut(wadah, indeks[1], nilai)
+        }
+        dorong(nilai)
+        kembali kosong
+    }
+    jika op == 29 {
+        isi mulai = SP - 2 * operand
+        jika mulai < dasar_saat_ini() {
+            mulai = dasar_saat_ini()
+        }
+        isi hasil = {}
+        isi i = mulai
+        selama i + 1 < SP {
+            jika TUMPUKAN[i][0] == 3 {
+                hasil[TUMPUKAN[i][1]] = TUMPUKAN[i + 1]
+            }
+            i = i + 2
+        }
+        SP = mulai
+        dorong(nilai_kamus(hasil))
+        kembali kosong
+    }
+    jika op == 30 {
+        isi objek = ambil()
+        jika ada_nama_konstanta(operand) {
+            dorong(ambil_atribut(objek,
+                                 nama_konstanta(operand)))
+        } kalau tidak {
+            dorong(nilai_kosong())
+        }
+        kembali kosong
+    }
+    jika op == 31 {
+        isi nilai = ambil()
+        isi objek = ambil()
+        jika ada_nama_konstanta(operand) {
+            atur_atribut(objek, nama_konstanta(operand),
+                         nilai)
+        }
+        dorong(nilai)
+        kembali kosong
+    }
+    jika op == 32 {
+        dorong([8, [operand, lingkup, salah,
+                    nilai_kosong()]])
+        kembali kosong
+    }
+    jika op == 33 {
+        jalankan_panggil_nilai(operand)
+        kembali kosong
+    }
+    jika op == 34 {
+        isi bidang = ambil()
+        isi metode = ambil()
+        isi induk = ambil()
+        isi nama_kelas = ambil()
+        isi nama = ""
+        jika nama_kelas[0] == 3 { nama = nama_kelas[1] }
+        isi induk_sah = nilai_kosong()
+        jika induk[0] == 6 { induk_sah = induk }
+        dorong([6, [nama, induk_sah, metode, bidang]])
+        kembali kosong
+    }
+    jika op == 35 {
+        jika JUMLAH_PENANGKAP >= 1024 {
+            galat_vm("coba bersarang terlalu dalam")
+        } kalau tidak {
+            penangkap_baru(operand, SP)
+        }
+        kembali kosong
+    }
+    jika op == 36 {
+        jika JUMLAH_PENANGKAP > 0 dan
+                PENANGKAP[JUMLAH_PENANGKAP - 1][0] ==
+                    JUMLAH_BINGKAI - 1 {
+            JUMLAH_PENANGKAP = JUMLAH_PENANGKAP - 1
+        }
+        kembali kosong
+    }
+    jika op == 37 {
+        NILAI_LEMPAR = ambil()
+        tangani_lempar()
+        kembali kosong
+    }
+    galat_vm("opcode tidak dikenal")
+    kembali kosong
+}
+
+fungsi jalankan_panggil_nilai(argc) {
+    isi posisi = SP - argc - 1
+    isi dipanggil = nilai_kosong()
+    jika posisi >= dasar_saat_ini() dan posisi < SP {
+        dipanggil = TUMPUKAN[posisi]
+    }
+    isi args = []
+    isi i = 0
+    selama i < argc {
+        isi p = SP - argc + i
+        jika p >= dasar_saat_ini() dan p < SP {
+            tambah(args, TUMPUKAN[p])
+        } kalau tidak {
+            tambah(args, nilai_kosong())
+        }
+        i = i + 1
+    }
+    SP = posisi
+    jika SP < dasar_saat_ini() { SP = dasar_saat_ini() }
+    jika dipanggil[0] == 8 {
+        isi c = dipanggil[1]
+        jika c[0] < 0 atau c[0] >= panjang(FUNGSI) atau
+                JUMLAH_BINGKAI >= 1024 {
+            galat_vm("panggilan closure rusak/terlalu dalam")
+            kembali kosong
+        }
+        isi f = FUNGSI[c[0]]
+        isi geser = 0
+        jika c[2] { geser = 1 }
+        isi lingkup_baru = lingkup_buat(c[1])
+        isi_parameter(lingkup_baru, f[1], args, geser, c[3])
+        bingkai_baru(PC, lingkup_baru, SP, salah,
+                     nilai_kosong())
+        PC = f[2]
+        kembali kosong
+    }
+    jika dipanggil[0] == 6 {
+        isi bidang_baru = {}
+        isi objek = [7, [dipanggil, bidang_baru]]
+        isi rantai = []
+        isi k = dipanggil
+        selama k[0] == 6 dan panjang(rantai) < 64 {
+            tambah(rantai, k)
+            k = k[1][1]
+        }
+        isi j = panjang(rantai) - 1
+        selama j >= 0 {
+            isi bidang = rantai[j][1][3]
+            jika bidang[0] == 5 {
+                untuk nama_kunci dalam bidang[1] {
+                    bidang_baru[nama_kunci] =
+                        nilai_salin_dalam(
+                            bidang[1][nama_kunci])
+                }
+            }
+            j = j - 1
+        }
+        isi buat = cari_metode(dipanggil, "buat")
+        jika buat[0] == 8 dan JUMLAH_BINGKAI < 1024 {
+            isi c = buat[1]
+            isi f = FUNGSI[c[0]]
+            isi lingkup_baru = lingkup_buat(c[1])
+            isi_parameter(lingkup_baru, f[1], args, 1, objek)
+            bingkai_baru(PC, lingkup_baru, SP, benar, objek)
+            PC = f[2]
+        } kalau tidak {
+            dorong(objek)
+        }
+        kembali kosong
+    }
+    dorong(nilai_kosong())
+    kembali kosong
+}

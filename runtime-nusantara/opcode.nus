@@ -1,0 +1,154 @@
+// Bagian: opcode 0..21. Semantik tumpukan persis VM C.
+
+fungsi galat_vm(pesan) {
+    VM_GALAT = pesan
+    VM_GAGAL = benar
+    VM_SELESAI = benar
+    kembali kosong
+}
+
+fungsi jalankan_opcode(op, operand) {
+    isi lingkup = BINGKAI[JUMLAH_BINGKAI - 1][1]
+    jika op == 0 {
+        jika operand < 0 atau
+                operand >= panjang(KONSTANTA) {
+            galat_vm("konstanta di luar jangkauan")
+        } kalau tidak {
+            isi k = KONSTANTA[operand]
+            // Salinan pembungkus untuk skalar; wadah tidak
+            // pernah menjadi konstanta.
+            dorong([k[0], k[1]])
+        }
+        kembali kosong
+    }
+    jika op == 1 {
+        ambil()
+        kembali kosong
+    }
+    jika op == 2 {
+        jika SP > dasar_saat_ini() {
+            dorong(TUMPUKAN[SP - 1])
+        } kalau tidak {
+            dorong(nilai_kosong())
+        }
+        kembali kosong
+    }
+    jika op == 3 atau op == 4 atau op == 5 {
+        jika bukan ada_nama_konstanta(operand) {
+            galat_vm("nama variabel rusak")
+            kembali kosong
+        }
+        isi nama_var = nama_konstanta(operand)
+        jika op == 3 {
+            isi pemilik = cari_variabel(lingkup, nama_var)
+            jika panjang(pemilik) == 0 {
+                pemilik = cari_variabel(LINGKUP_GLOBAL,
+                                        nama_var)
+            }
+            jika panjang(pemilik) > 0 {
+                dorong(pemilik[0][nama_var])
+            } kalau tidak {
+                dorong(nilai_kosong())
+            }
+        }
+        jika op == 5 {
+            atur_variabel(lingkup, nama_var, ambil())
+        }
+        jika op == 4 {
+            isi v = ambil()
+            isi pemilik = cari_variabel(lingkup, nama_var)
+            jika panjang(pemilik) == 0 {
+                pemilik = cari_variabel(LINGKUP_GLOBAL,
+                                        nama_var)
+            }
+            jika panjang(pemilik) > 0 {
+                atur_variabel(pemilik, nama_var, v)
+            } kalau tidak {
+                atur_variabel(lingkup, nama_var, v)
+            }
+        }
+        kembali kosong
+    }
+    jika op >= 6 dan op <= 10 {
+        isi yv = ambil()
+        isi xv = ambil()
+        jika op == 6 dan (xv[0] == 3 atau yv[0] == 3) {
+            dorong(nilai_teks(nilai_ke_teks(xv) +
+                              nilai_ke_teks(yv)))
+        } kalau tidak jika op == 6 dan xv[0] == 4 dan
+                yv[0] == 4 {
+            isi hasil = []
+            untuk butir dalam xv[1] { tambah(hasil, butir) }
+            untuk butir dalam yv[1] { tambah(hasil, butir) }
+            dorong(nilai_daftar(hasil))
+        } kalau tidak {
+            isi x = nilai_ke_angka(xv)
+            isi y = nilai_ke_angka(yv)
+            jika (op == 9 atau op == 10) dan y == 0 {
+                jika op == 9 {
+                    NILAI_LEMPAR =
+                        nilai_teks("pembagian dengan nol")
+                } kalau tidak {
+                    NILAI_LEMPAR =
+                        nilai_teks("modulo dengan nol")
+                }
+                tangani_lempar()
+            } kalau tidak {
+                isi r = 0
+                jika op == 6 { r = x + y }
+                jika op == 7 { r = x - y }
+                jika op == 8 { r = x * y }
+                jika op == 9 { r = x / y }
+                jika op == 10 { r = x % y }
+                dorong(nilai_angka(r))
+            }
+        }
+        kembali kosong
+    }
+    jika op == 11 {
+        dorong(nilai_angka(-nilai_ke_angka(ambil())))
+        kembali kosong
+    }
+    jika op == 12 {
+        dorong(nilai_bool(bukan nilai_benar(ambil())))
+        kembali kosong
+    }
+    jika op >= 13 dan op <= 18 {
+        isi yv = ambil()
+        isi xv = ambil()
+        isi r = salah
+        jika op == 13 { r = nilai_sama(xv, yv) }
+        jika op == 14 { r = bukan nilai_sama(xv, yv) }
+        jika op >= 15 {
+            jika xv[0] == 3 dan yv[0] == 3 {
+                jika op == 15 { r = xv[1] < yv[1] }
+                jika op == 16 { r = xv[1] <= yv[1] }
+                jika op == 17 { r = xv[1] > yv[1] }
+                jika op == 18 { r = xv[1] >= yv[1] }
+            } kalau tidak {
+                isi x = nilai_ke_angka(xv)
+                isi y = nilai_ke_angka(yv)
+                jika op == 15 { r = x < y }
+                jika op == 16 { r = x <= y }
+                jika op == 17 { r = x > y }
+                jika op == 18 { r = x >= y }
+            }
+        }
+        dorong(nilai_bool(r))
+        kembali kosong
+    }
+    jika op == 19 {
+        PC = operand
+        kembali kosong
+    }
+    jika op == 20 {
+        jika bukan nilai_benar(ambil()) { PC = operand }
+        kembali kosong
+    }
+    jika op == 21 {
+        jika nilai_benar(ambil()) { PC = operand }
+        kembali kosong
+    }
+    jalankan_opcode_lanjut(op, operand)
+    kembali kosong
+}

@@ -1,0 +1,311 @@
+// Bagian: fungsi bawaan program tamu. Yang skalar diteruskan
+// ke bawaan Nusantara tuan rumah dengan argumen yang sudah
+// diubah persis seperti VM C (arg_teks = nilai jadi teks,
+// ke_angka), jadi hasilnya identik. Yang wadah dikerjakan
+// pada nilai berlabel. JSON memakai pengurai sendiri.
+
+isi BENIH_ACAK = 123456789
+
+fungsi arg_teks(args, i) {
+    jika i < panjang(args) {
+        kembali nilai_ke_teks(args[i])
+    }
+    kembali ""
+}
+
+fungsi arg_angka(args, i) {
+    jika i < panjang(args) {
+        kembali nilai_ke_angka(args[i])
+    }
+    kembali 0
+}
+
+fungsi panggil_bawaan(nama, args) {
+    isi argc = panjang(args)
+    jika nama == "cetak" {
+        isi bagian = []
+        untuk butir dalam args {
+            tambah(bagian, nilai_ke_teks(butir))
+        }
+        cetak(gabung_teks(bagian, " "))
+        kembali nilai_kosong()
+    }
+    jika nama == "panjang" {
+        jika argc < 1 { kembali nilai_angka(0) }
+        jika args[0][0] == 3 {
+            kembali nilai_angka(panjang(args[0][1]))
+        }
+        jika args[0][0] == 4 {
+            kembali nilai_angka(panjang(args[0][1]))
+        }
+        jika args[0][0] == 5 {
+            isi jumlah = 0
+            untuk nama_kunci dalam args[0][1] {
+                jumlah = jumlah + 1
+            }
+            kembali nilai_angka(jumlah)
+        }
+        kembali nilai_angka(0)
+    }
+    jika nama == "teks" {
+        jika argc >= 1 {
+            kembali nilai_teks(nilai_ke_teks(args[0]))
+        }
+        kembali nilai_teks("")
+    }
+    jika nama == "angka" {
+        kembali nilai_angka(arg_angka(args, 0))
+    }
+    jika nama == "rentang" {
+        isi a = lantai(arg_angka(args, 0))
+        isi b = lantai(arg_angka(args, 1))
+        jika b - a > 1000000 { b = a + 1000000 }
+        isi hasil = []
+        isi i = a
+        selama i < b {
+            tambah(hasil, nilai_angka(i))
+            i = i + 1
+        }
+        kembali nilai_daftar(hasil)
+    }
+    jika nama == "kamus" { kembali nilai_kamus({}) }
+    jika nama == "hapus" {
+        jika argc >= 2 dan args[1][0] == 3 {
+            jika args[0][0] == 5 {
+                kembali nilai_bool(hapus(args[0][1],
+                                         args[1][1]))
+            }
+            jika args[0][0] == 7 {
+                kembali nilai_bool(hapus(args[0][1][1],
+                                         args[1][1]))
+            }
+        }
+        kembali nilai_bool(salah)
+    }
+    jika nama == "kunci" {
+        isi hasil = []
+        jika argc >= 1 {
+            isi wadah = args[0]
+            jika wadah[0] == 7 {
+                untuk nama_kunci dalam wadah[1][1] {
+                    tambah(hasil, nilai_teks(nama_kunci))
+                }
+            }
+            jika wadah[0] == 5 {
+                untuk nama_kunci dalam wadah[1] {
+                    tambah(hasil, nilai_teks(nama_kunci))
+                }
+            }
+        }
+        kembali nilai_daftar(hasil)
+    }
+    jika nama == "ada" {
+        jika argc >= 2 dan args[1][0] == 3 {
+            jika args[0][0] == 5 {
+                kembali nilai_bool(ada(args[0][1],
+                                       args[1][1]))
+            }
+            jika args[0][0] == 7 {
+                jika ada(args[0][1][1], args[1][1]) {
+                    kembali nilai_bool(benar)
+                }
+                isi metode = cari_metode(args[0][1][0],
+                                         args[1][1])
+                kembali nilai_bool(metode[0] == 8)
+            }
+        }
+        kembali nilai_bool(salah)
+    }
+    jika nama == "tambah" {
+        jika argc >= 2 dan args[0][0] == 4 {
+            tambah(args[0][1], args[1])
+            kembali args[0]
+        }
+        kembali nilai_kosong()
+    }
+    // Teks skalar: diteruskan persis.
+    jika nama == "huruf_besar" {
+        kembali nilai_teks(huruf_besar(arg_teks(args, 0)))
+    }
+    jika nama == "huruf_kecil" {
+        kembali nilai_teks(huruf_kecil(arg_teks(args, 0)))
+    }
+    jika nama == "potong_teks" {
+        isi s = arg_teks(args, 0)
+        isi awal = 0
+        isi akhir = panjang(s)
+        jika argc >= 2 { awal = lantai(arg_angka(args, 1)) }
+        jika argc >= 3 { akhir = lantai(arg_angka(args, 2)) }
+        kembali nilai_teks(potong_teks(s, awal, akhir))
+    }
+    jika nama == "ganti_teks" {
+        kembali nilai_teks(ganti_teks(arg_teks(args, 0),
+                                      arg_teks(args, 1),
+                                      arg_teks(args, 2)))
+    }
+    jika nama == "pisah_teks" {
+        isi hasil = []
+        untuk bagian dalam pisah_teks(arg_teks(args, 0),
+                                      arg_teks(args, 1)) {
+            tambah(hasil, nilai_teks(bagian))
+        }
+        kembali nilai_daftar(hasil)
+    }
+    jika nama == "gabung_teks" {
+        isi bagian = []
+        jika argc >= 1 dan args[0][0] == 4 {
+            untuk butir dalam args[0][1] {
+                tambah(bagian, nilai_ke_teks(butir))
+            }
+        }
+        kembali nilai_teks(gabung_teks(bagian,
+                                       arg_teks(args, 1)))
+    }
+    jika nama == "mengandung" {
+        kembali nilai_bool(mengandung(arg_teks(args, 0),
+                                      arg_teks(args, 1)))
+    }
+    jika nama == "mulai_dengan" {
+        kembali nilai_bool(mulai_dengan(arg_teks(args, 0),
+                                        arg_teks(args, 1)))
+    }
+    jika nama == "akhir_dengan" {
+        kembali nilai_bool(akhir_dengan(arg_teks(args, 0),
+                                        arg_teks(args, 1)))
+    }
+    jika nama == "rapikan_teks" {
+        kembali nilai_teks(rapikan_teks(arg_teks(args, 0)))
+    }
+    jika nama == "ulang_teks" {
+        kembali nilai_teks(ulang_teks(arg_teks(args, 0),
+                                      arg_angka(args, 1)))
+    }
+    // Angka skalar: diteruskan persis.
+    jika nama == "mutlak" {
+        kembali nilai_angka(mutlak(arg_angka(args, 0)))
+    }
+    jika nama == "akar" {
+        kembali nilai_angka(akar(arg_angka(args, 0)))
+    }
+    jika nama == "pangkat" {
+        kembali nilai_angka(pangkat(arg_angka(args, 0),
+                                    arg_angka(args, 1)))
+    }
+    jika nama == "lantai" {
+        kembali nilai_angka(lantai(arg_angka(args, 0)))
+    }
+    jika nama == "bulat" {
+        kembali nilai_angka(bulat(arg_angka(args, 0)))
+    }
+    jika nama == "min" {
+        kembali nilai_angka(min(arg_angka(args, 0),
+                                arg_angka(args, 1)))
+    }
+    jika nama == "maks" {
+        kembali nilai_angka(maks(arg_angka(args, 0),
+                                 arg_angka(args, 1)))
+    }
+    jika nama == "sinus" {
+        kembali nilai_angka(sinus(arg_angka(args, 0)))
+    }
+    jika nama == "kosinus" {
+        kembali nilai_angka(kosinus(arg_angka(args, 0)))
+    }
+    jika nama == "batas_angka" {
+        kembali nilai_angka(batas_angka(arg_angka(args, 0),
+                                        arg_angka(args, 1),
+                                        arg_angka(args, 2)))
+    }
+    jika nama == "tanda_angka" {
+        kembali nilai_angka(tanda_angka(arg_angka(args, 0)))
+    }
+    jika nama == "logaritma" {
+        kembali nilai_angka(logaritma(arg_angka(args, 0)))
+    }
+    jika nama == "eksponen" {
+        kembali nilai_angka(eksponen(arg_angka(args, 0)))
+    }
+    jika nama == "tangen" {
+        kembali nilai_angka(tangen(arg_angka(args, 0)))
+    }
+    jika nama == "benih_acak" {
+        BENIH_ACAK = lantai(arg_angka(args, 0)) % 4294967296
+        jika BENIH_ACAK < 0 {
+            BENIH_ACAK = BENIH_ACAK + 4294967296
+        }
+        kembali nilai_kosong()
+    }
+    jika nama == "acak" {
+        BENIH_ACAK = (BENIH_ACAK * 1664525 + 1013904223) %
+            4294967296
+        kembali nilai_angka(BENIH_ACAK / 4294967296)
+    }
+    jika nama == "tanggal_dari" {
+        isi t = tanggal_dari(arg_angka(args, 0))
+        isi hasil = {}
+        untuk nama_kunci dalam t {
+            hasil[nama_kunci] = nilai_angka(t[nama_kunci])
+        }
+        kembali nilai_kamus(hasil)
+    }
+    jika nama == "epoch_dari" {
+        kembali nilai_angka(epoch_dari(
+            arg_angka(args, 0), arg_angka(args, 1),
+            arg_angka(args, 2), arg_angka(args, 3),
+            arg_angka(args, 4), arg_angka(args, 5)))
+    }
+    jika nama == "waktu_sekarang" {
+        kembali nilai_angka(waktu_sekarang())
+    }
+    // Berkas: diteruskan persis.
+    jika nama == "baca_berkas" {
+        kembali nilai_teks(baca_berkas(arg_teks(args, 0)))
+    }
+    jika nama == "tulis_berkas" {
+        kembali nilai_bool(tulis_berkas(arg_teks(args, 0),
+                                        arg_teks(args, 1)))
+    }
+    jika nama == "tambah_berkas" {
+        kembali nilai_bool(tambah_berkas(arg_teks(args, 0),
+                                         arg_teks(args, 1)))
+    }
+    jika nama == "ada_berkas" {
+        kembali nilai_bool(ada_berkas(arg_teks(args, 0)))
+    }
+    jika nama == "hapus_berkas" {
+        kembali nilai_bool(hapus_berkas(arg_teks(args, 0)))
+    }
+    jika nama == "buat_folder" {
+        kembali nilai_bool(buat_folder(arg_teks(args, 0)))
+    }
+    jika nama == "ukuran_berkas" {
+        kembali nilai_angka(ukuran_berkas(arg_teks(args, 0)))
+    }
+    jika nama == "daftar_folder" {
+        isi hasil = []
+        untuk nama_berkas dalam daftar_folder(arg_teks(args, 0)) {
+            tambah(hasil, nilai_teks(nama_berkas))
+        }
+        kembali nilai_daftar(hasil)
+    }
+    jika nama == "sidik_sha256" {
+        kembali nilai_teks(sidik_sha256(arg_teks(args, 0)))
+    }
+    jika nama == "kode64" {
+        kembali nilai_teks(kode64(arg_teks(args, 0)))
+    }
+    jika nama == "dekode64" {
+        kembali nilai_teks(dekode64(arg_teks(args, 0)))
+    }
+    jika nama == "json_teks" {
+        jika argc >= 1 {
+            kembali nilai_teks(json_tulis_nilai(args[0], 0))
+        }
+        kembali nilai_teks(json_tulis_nilai(nilai_kosong(), 0))
+    }
+    jika nama == "json_urai" {
+        kembali json_urai_nilai(arg_teks(args, 0))
+    }
+    VM_GALAT = "fungsi bawaan tidak dikenal"
+    kembali nilai_kosong()
+}

@@ -1,0 +1,154 @@
+// Bagian: nilai berlabel jenis. Setiap nilai program tamu
+// adalah daftar [jenis, isi] dengan jenis sama seperti VM C:
+// 0 kosong, 1 angka, 2 benar/salah, 3 teks, 4 daftar,
+// 5 kamus, 6 kelas, 7 objek, 8 closure. Isi daftar adalah
+// daftar nilai berlabel, isi kamus adalah kamus nama ke nilai
+// berlabel, isi kelas [nama, induk, metode, bidang], isi
+// objek [kelas, bidang], isi closure [fungsi, lingkup,
+// ada_terikat, terikat]. Label membuat jenis selalu jelas
+// tanpa menebak dari nilai Nusantara tuan rumah.
+
+fungsi nilai_kosong() { kembali [0, 0] }
+fungsi nilai_angka(x) { kembali [1, x] }
+fungsi nilai_bool(x) {
+    jika x { kembali [2, 1] }
+    kembali [2, 0]
+}
+fungsi nilai_teks(s) { kembali [3, s] }
+fungsi nilai_daftar(isi_daftar) { kembali [4, isi_daftar] }
+fungsi nilai_kamus(isi_kamus) { kembali [5, isi_kamus] }
+
+fungsi nilai_benar(v) {
+    jika v[0] == 0 { kembali salah }
+    jika v[0] == 2 atau v[0] == 1 { kembali v[1] != 0 }
+    kembali benar
+}
+
+fungsi nilai_ke_angka(v) {
+    jika v[0] == 1 atau v[0] == 2 { kembali v[1] }
+    jika v[0] == 3 { kembali angka(v[1]) }
+    kembali 0
+}
+
+fungsi nilai_ke_teks(v) {
+    kembali nilai_ke_teks_dalam(v, 0)
+}
+
+fungsi nilai_ke_teks_dalam(v, kedalaman) {
+    jika v[0] == 0 { kembali "kosong" }
+    jika v[0] == 2 {
+        jika v[1] != 0 { kembali "benar" }
+        kembali "salah"
+    }
+    jika v[0] == 1 { kembali teks(v[1]) }
+    jika v[0] == 3 { kembali v[1] }
+    jika v[0] == 4 {
+        jika kedalaman > 16 { kembali "[...]" }
+        isi bagian = []
+        untuk butir dalam v[1] {
+            tambah(bagian,
+                   nilai_ke_teks_dalam(butir, kedalaman + 1))
+        }
+        kembali "[" + gabung_teks(bagian, ", ") + "]"
+    }
+    jika v[0] == 5 {
+        jika kedalaman > 16 { kembali "{...}" }
+        isi bagian = []
+        untuk nama_kunci dalam v[1] {
+            tambah(bagian, "\"" + nama_kunci + "\": " +
+                nilai_ke_teks_dalam(v[1][nama_kunci],
+                                    kedalaman + 1))
+        }
+        kembali "{" + gabung_teks(bagian, ", ") + "}"
+    }
+    jika v[0] == 7 {
+        isi kelas_objek = v[1][0]
+        jika kelas_objek[0] == 6 {
+            kembali "<" + kelas_objek[1][0] + ">"
+        }
+        kembali "<>"
+    }
+    jika v[0] == 6 { kembali "<kelas " + v[1][0] + ">" }
+    jika v[0] == 8 { kembali "<fungsi>" }
+    kembali "kosong"
+}
+
+fungsi nilai_sama(a, b) {
+    jika a[0] != b[0] { kembali salah }
+    jika a[0] == 0 { kembali benar }
+    jika a[0] == 1 atau a[0] == 2 atau a[0] == 3 {
+        kembali a[1] == b[1]
+    }
+    // Daftar/kamus/kelas/objek/closure: identitas, sama
+    // seperti VM C. Pembungkus yang sama berarti objek sama.
+    kembali a == b
+}
+
+// Salinan dalam daftar/kamus untuk bidang bawaan kelas,
+// persis salin_dalam VM C; jenis lain tetap identitas sama.
+fungsi nilai_salin_dalam(v) {
+    jika v[0] == 4 {
+        isi hasil = []
+        untuk butir dalam v[1] {
+            tambah(hasil, nilai_salin_dalam(butir))
+        }
+        kembali [4, hasil]
+    }
+    jika v[0] == 5 {
+        isi hasil = {}
+        untuk nama_kunci dalam v[1] {
+            hasil[nama_kunci] = nilai_salin_dalam(v[1][nama_kunci])
+        }
+        kembali [5, hasil]
+    }
+    kembali v
+}
+
+fungsi cari_metode(kelas_awal, nama_metode) {
+    isi k = kelas_awal
+    selama k[0] == 6 {
+        isi metode = k[1][2]
+        jika metode[0] == 5 dan ada(metode[1], nama_metode) {
+            kembali metode[1][nama_metode]
+        }
+        k = k[1][1]
+    }
+    kembali nilai_kosong()
+}
+
+fungsi ambil_atribut(objek, nama_atribut) {
+    jika objek[0] == 7 {
+        isi bidang = objek[1][1]
+        jika ada(bidang, nama_atribut) {
+            kembali bidang[nama_atribut]
+        }
+        isi metode = cari_metode(objek[1][0], nama_atribut)
+        jika metode[0] == 8 {
+            kembali [8, [metode[1][0], metode[1][1],
+                         benar, objek]]
+        }
+        kembali nilai_kosong()
+    }
+    jika objek[0] == 5 {
+        jika ada(objek[1], nama_atribut) {
+            kembali objek[1][nama_atribut]
+        }
+        kembali nilai_kosong()
+    }
+    jika objek[0] == 6 {
+        kembali cari_metode(objek, nama_atribut)
+    }
+    kembali nilai_kosong()
+}
+
+fungsi atur_atribut(objek, nama_atribut, nilai) {
+    jika objek[0] == 7 {
+        isi bidang = objek[1][1]
+        bidang[nama_atribut] = nilai
+    }
+    jika objek[0] == 5 {
+        isi isi_kamus = objek[1]
+        isi_kamus[nama_atribut] = nilai
+    }
+    kembali kosong
+}

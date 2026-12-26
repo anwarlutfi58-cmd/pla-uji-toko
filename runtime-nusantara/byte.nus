@@ -1,0 +1,94 @@
+// Runtime Bahasa Nusantara dalam Bahasa Nusantara sendiri.
+// Bagian: byte. Teks di VM adalah byte UTF-8 mentah; peta
+// byte dibangun sekali memakai dekode64 bawaan, sama pola
+// dengan penyusun Nusantara. Dipakai membaca bytecode .nbc
+// dan menulis byte JSON/UTF-8.
+
+isi PETA_BYTE = {}
+isi HURUF_BYTE = []
+isi PETA_BYTE_SIAP = salah
+
+fungsi base64_satu_byte(b) {
+    isi abjad = "ABCDEFGHIJKLMNOPQRSTUVWXYZ" +
+        "abcdefghijklmnopqrstuvwxyz0123456789+/"
+    isi a = lantai(b / 4)
+    isi sisa = b - a * 4
+    kembali potong_teks(abjad, a, a + 1) +
+        potong_teks(abjad, sisa * 16, sisa * 16 + 1) + "=="
+}
+
+fungsi siapkan_peta_byte() {
+    jika PETA_BYTE_SIAP { kembali kosong }
+    isi b = 0
+    selama b < 256 {
+        isi huruf = dekode64(base64_satu_byte(b))
+        tambah(HURUF_BYTE, huruf)
+        PETA_BYTE[huruf] = b
+        b = b + 1
+    }
+    PETA_BYTE_SIAP = benar
+    kembali kosong
+}
+
+fungsi kode_byte(huruf) {
+    jika ada(PETA_BYTE, huruf) { kembali PETA_BYTE[huruf] }
+    kembali -1
+}
+
+// Seluruh teks menjadi daftar angka byte 0..255 sekali jalan,
+// supaya pembaca bytecode tinggal mengindeks angka.
+fungsi daftar_byte_dari_teks(s) {
+    isi hasil = []
+    isi i = 0
+    isi n = panjang(s)
+    selama i < n {
+        tambah(hasil, kode_byte(potong_teks(s, i, i + 1)))
+        i = i + 1
+    }
+    kembali hasil
+}
+
+// Empat byte little-endian pada posisi p menjadi u32 tepat.
+fungsi u32_pada(daftar_byte, p) {
+    kembali daftar_byte[p] + daftar_byte[p + 1] * 256 +
+        daftar_byte[p + 2] * 65536 +
+        daftar_byte[p + 3] * 16777216
+}
+
+fungsi i32_pada(daftar_byte, p) {
+    isi v = u32_pada(daftar_byte, p)
+    jika v >= 2147483648 { v = v - 4294967296 }
+    kembali v
+}
+
+// Delapan byte IEEE754 double little-endian menjadi angka.
+// Mantisa 52 bit tepat dalam double; pangkat dua tepat.
+fungsi f64_pada(daftar_byte, p) {
+    isi b6 = daftar_byte[p + 6]
+    isi b7 = daftar_byte[p + 7]
+    isi tanda = 1
+    jika b7 >= 128 { tanda = -1 }
+    isi eksponen = (b7 % 128) * 16 + lantai(b6 / 16)
+    isi mantisa = (b6 % 16) * 281474976710656 +
+        daftar_byte[p + 5] * 1099511627776 +
+        daftar_byte[p + 4] * 4294967296 +
+        daftar_byte[p + 3] * 16777216 +
+        daftar_byte[p + 2] * 65536 +
+        daftar_byte[p + 1] * 256 + daftar_byte[p]
+    jika eksponen == 2047 {
+        jika mantisa == 0 {
+            kembali tanda * pangkat(10, 400)
+        }
+        isi bukan_angka = 0
+        coba { bukan_angka = 0 / 0 } tangkap galat {
+            bukan_angka = pangkat(-1, 0.5)
+        }
+        kembali bukan_angka
+    }
+    jika eksponen == 0 {
+        kembali tanda * (mantisa / 4503599627370496) *
+            pangkat(2, -1022)
+    }
+    kembali tanda * (1 + mantisa / 4503599627370496) *
+        pangkat(2, eksponen - 1023)
+}
