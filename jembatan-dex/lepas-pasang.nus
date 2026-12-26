@@ -1,0 +1,378 @@
+// Bagian: lepas aplikasi, info APK beserta sidik jari
+// penandatangan, dan sesi pemasangan satu pencet.
+// Keputusan tolak dan teks status ada di mesin-toko;
+// di sini hanya panggilan Android mentahnya, dengan
+// sebab gagal mengikuti teks mesin dan jembatan tiruan.
+
+fungsi jb_status_gagal(sebab) {
+    kembali "status=gagal;sebab=" + mesin_bersih(sebab)
+}
+
+// PendingIntent status ke PenerimaAksi kita. Bendera
+// UPDATE_CURRENT, ditambah MUTABLE sejak SDK 31 karena
+// status pemasangan mengisi extra, sama seperti C.
+fungsi jb_pending_status(kode, aksi, paket, nama) {
+    isi konteks = jb_konteks()
+    isi sendiri = jb_paket_sendiri()
+    jika konteks == kosong atau panjang(sendiri) == 0 {
+        kembali kosong
+    }
+    isi pi = kosong
+    coba {
+        isi intent = dex_baru("Landroid/content/Intent;",
+            ["Ljava/lang/String;"],
+            dex_teks_java(sendiri + ".STATUS_TOKO"))
+        dex_panggil(intent, "Landroid/content/Intent;",
+            "setClassName", "Landroid/content/Intent;",
+            ["Ljava/lang/String;", "Ljava/lang/String;"],
+            dex_teks_java(sendiri),
+            dex_teks_java(sendiri + ".PenerimaAksi"))
+        dex_panggil(intent, "Landroid/content/Intent;",
+            "putExtra", "Landroid/content/Intent;",
+            ["Ljava/lang/String;", "Ljava/lang/String;"],
+            dex_teks_java("aksi_toko"), dex_teks_java(aksi))
+        dex_panggil(intent, "Landroid/content/Intent;",
+            "putExtra", "Landroid/content/Intent;",
+            ["Ljava/lang/String;", "Ljava/lang/String;"],
+            dex_teks_java("paket_toko"), dex_teks_java(paket))
+        dex_panggil(intent, "Landroid/content/Intent;",
+            "putExtra", "Landroid/content/Intent;",
+            ["Ljava/lang/String;", "Ljava/lang/String;"],
+            dex_teks_java("nama_toko"), dex_teks_java(nama))
+        isi bendera = 134217728
+        jika jb_sdk() >= 31 { bendera = bendera + 33554432 }
+        pi = dex_statis("Landroid/app/PendingIntent;",
+            "getBroadcast", "Landroid/app/PendingIntent;",
+            ["Landroid/content/Context;", "I",
+                "Landroid/content/Intent;", "I"],
+            konteks, kode, intent, bendera)
+    } tangkap galat {
+        pi = kosong
+    }
+    kembali pi
+}
+
+fungsi jb_pemasang() {
+    isi pm = jb_pm()
+    jika pm == kosong { kembali kosong }
+    isi hasil = kosong
+    coba {
+        hasil = dex_panggil(pm,
+            "Landroid/content/pm/PackageManager;",
+            "getPackageInstaller",
+            "Landroid/content/pm/PackageInstaller;", [])
+    } tangkap galat {
+        hasil = kosong
+    }
+    kembali hasil
+}
+
+fungsi mentah_lepas(paket, nama) {
+    isi pm = jb_pm()
+    jika pm == kosong {
+        kembali jb_status_gagal("PackageManager tidak ada")
+    }
+    isi pemasang = jb_pemasang()
+    jika pemasang == kosong {
+        kembali jb_status_gagal("PackageInstaller tidak ada")
+    }
+    isi pi = jb_pending_status(7702, "lepas", paket, nama)
+    jika pi == kosong {
+        kembali jb_status_gagal("PendingIntent gagal dibuat")
+    }
+    isi ok = salah
+    coba {
+        isi pengirim = dex_panggil(pi,
+            "Landroid/app/PendingIntent;", "getIntentSender",
+            "Landroid/content/IntentSender;", [])
+        jika pengirim != kosong {
+            dex_panggil(pemasang,
+                "Landroid/content/pm/PackageInstaller;",
+                "uninstall", "V",
+                ["Ljava/lang/String;",
+                    "Landroid/content/IntentSender;"],
+                dex_teks_java(paket), pengirim)
+            ok = benar
+        }
+    } tangkap galat {
+        ok = salah
+    }
+    jika bukan ok {
+        kembali jb_status_gagal("PendingIntent gagal dibuat")
+    }
+    kembali "status=ok"
+}
+
+// Sidik jari SHA-256 satu Signature, heksadesimal besar
+// berkolon. Kosong bila tidak terbaca.
+fungsi jb_sidik_signature(signature) {
+    isi hasil = ""
+    coba {
+        isi byte_sertifikat = dex_panggil(signature,
+            "Landroid/content/pm/Signature;", "toByteArray",
+            "[B", [])
+        isi pencerna = dex_statis(
+            "Ljava/security/MessageDigest;", "getInstance",
+            "Ljava/security/MessageDigest;",
+            ["Ljava/lang/String;"], dex_teks_java("SHA-256"))
+        isi ringkasan = dex_panggil(pencerna,
+            "Ljava/security/MessageDigest;", "digest", "[B",
+            ["[B"], byte_sertifikat)
+        jika ringkasan == kosong atau
+                dex_larik_panjang(ringkasan) != 32 {
+            kembali ""
+        }
+        isi heksa = "0123456789ABCDEF"
+        isi bagian = []
+        isi i = 0
+        selama i < 32 {
+            isi nilai = dex_larik_ambil(ringkasan, i, "B")
+            jika nilai < 0 { nilai = nilai + 256 }
+            tambah(bagian,
+                potong_teks(heksa, lantai(nilai / 16),
+                    lantai(nilai / 16) + 1) +
+                potong_teks(heksa, nilai % 16,
+                    nilai % 16 + 1))
+            i = i + 1
+        }
+        hasil = gabung_teks(bagian, ":")
+    } tangkap galat {
+        hasil = ""
+    }
+    kembali hasil
+}
+
+// Info APK arsip: paket, versi, dan semua sidik
+// penandatangan dipisah koma. Penanda galat dan
+// tidak terbaca sama seperti jembatan tiruan agar
+// keputusan mesin tidak berubah.
+fungsi mentah_info_apk(jalur) {
+    isi pm = jb_pm()
+    jika pm == kosong { kembali "galat=pm" }
+    isi bendera = 64
+    jika jb_sdk() >= 28 { bendera = 134217728 }
+    isi info = kosong
+    coba {
+        info = dex_panggil(pm,
+            "Landroid/content/pm/PackageManager;",
+            "getPackageArchiveInfo",
+            "Landroid/content/pm/PackageInfo;",
+            ["Ljava/lang/String;", "I"],
+            dex_teks_java(jalur), bendera)
+    } tangkap galat {
+        info = kosong
+    }
+    jika info == kosong { kembali "galat=rusak" }
+    isi paket_apk = ""
+    coba {
+        isi nama = dex_field(info,
+            "Landroid/content/pm/PackageInfo;", "packageName",
+            "Ljava/lang/String;")
+        jika nama != kosong { paket_apk = dex_dari_java(nama) }
+    } tangkap galat {
+        paket_apk = ""
+    }
+    isi versi_apk = jb_versi_info(info)
+    isi larik_tanda = kosong
+    coba {
+        jika jb_sdk() >= 28 {
+            isi info_tanda = dex_field(info,
+                "Landroid/content/pm/PackageInfo;",
+                "signingInfo",
+                "Landroid/content/pm/SigningInfo;")
+            jika info_tanda != kosong {
+                larik_tanda = dex_panggil(info_tanda,
+                    "Landroid/content/pm/SigningInfo;",
+                    "getApkContentsSigners",
+                    "[Landroid/content/pm/Signature;", [])
+            }
+        } kalau tidak {
+            larik_tanda = dex_field(info,
+                "Landroid/content/pm/PackageInfo;",
+                "signatures",
+                "[Landroid/content/pm/Signature;")
+        }
+    } tangkap galat {
+        larik_tanda = kosong
+    }
+    isi kepala = "paket=" + paket_apk + ";versi=" +
+        teks(versi_apk) + ";sidik="
+    jika larik_tanda == kosong {
+        kembali kepala + "@tidak_terbaca"
+    }
+    isi jumlah = 0
+    coba {
+        jumlah = dex_larik_panjang(larik_tanda)
+    } tangkap galat {
+        jumlah = 0
+    }
+    jika jumlah <= 0 { kembali kepala }
+    isi daftar_sidik = []
+    isi i = 0
+    selama i < jumlah {
+        isi sidik = ""
+        coba {
+            sidik = jb_sidik_signature(
+                dex_larik_ambil(larik_tanda, i,
+                    "Landroid/content/pm/Signature;"))
+        } tangkap galat {
+            sidik = ""
+        }
+        jika panjang(sidik) == 0 {
+            kembali kepala + "@tidak_terbaca"
+        }
+        tambah(daftar_sidik, sidik)
+        i = i + 1
+    }
+    kembali kepala + gabung_teks(daftar_sidik, ",")
+}
+
+// Sesi pemasangan satu pencet. Nilai aksi pengguna dan
+// sumber paket dari mesin: -1 berarti jangan disetel,
+// 2 berarti tanpa aksi pengguna lagi dan sumber toko.
+fungsi mentah_pasang_sesi(jalur, paket, nama, aksi,
+        sumber) {
+    isi pemasang = jb_pemasang()
+    jika pemasang == kosong {
+        kembali jb_status_gagal("PackageInstaller tidak ada")
+    }
+    isi ukuran_berkas = 0
+    coba {
+        isi berkas = dex_baru("Ljava/io/File;",
+            ["Ljava/lang/String;"], dex_teks_java(jalur))
+        ukuran_berkas = dex_panggil(berkas, "Ljava/io/File;",
+            "length", "J", [])
+    } tangkap galat {
+        ukuran_berkas = 0
+    }
+    isi sesi = kosong
+    isi sesi_id = 0 - 1
+    coba {
+        isi params = dex_baru(
+            "Landroid/content/pm/PackageInstaller$SessionParams;",
+            ["I"], 1)
+        jika aksi >= 0 {
+            dex_panggil(params,
+                "Landroid/content/pm/PackageInstaller$SessionParams;",
+                "setRequireUserAction", "V", ["I"], aksi)
+        }
+        jika sumber >= 0 {
+            dex_panggil(params,
+                "Landroid/content/pm/PackageInstaller$SessionParams;",
+                "setPackageSource", "V", ["I"], sumber)
+        }
+        dex_panggil(params,
+            "Landroid/content/pm/PackageInstaller$SessionParams;",
+            "setAppPackageName", "V", ["Ljava/lang/String;"],
+            dex_teks_java(paket))
+        sesi_id = dex_panggil(pemasang,
+            "Landroid/content/pm/PackageInstaller;",
+            "createSession", "I",
+            ["Landroid/content/pm/PackageInstaller$SessionParams;"],
+            params)
+        jika sesi_id >= 0 {
+            sesi = dex_panggil(pemasang,
+                "Landroid/content/pm/PackageInstaller;",
+                "openSession",
+                "Landroid/content/pm/PackageInstaller$Session;",
+                ["I"], sesi_id)
+        }
+    } tangkap galat {
+        sesi = kosong
+    }
+    jika sesi == kosong {
+        kembali jb_status_gagal(
+            "sesi pemasangan gagal dibuat")
+    }
+    // Salin berkas ke sesi per 64 KiB; kunci utama dilepas
+    // selama menyalin agar gambar dan penerima tidak macet.
+    isi tersalin = salah
+    isi aliran_tulis = kosong
+    isi aliran_baca = kosong
+    isi pegangan = jb_kunci_lepas_sementara()
+    coba {
+        aliran_tulis = dex_panggil(sesi,
+            "Landroid/content/pm/PackageInstaller$Session;",
+            "openWrite", "Ljava/io/OutputStream;",
+            ["Ljava/lang/String;", "J", "J"],
+            dex_teks_java("package"), 0, ukuran_berkas)
+        aliran_baca = dex_baru("Ljava/io/FileInputStream;",
+            ["Ljava/lang/String;"], dex_teks_java(jalur))
+        isi penyangga = dex_larik_baru("[B", 65536)
+        isi jalan = benar
+        tersalin = benar
+        selama jalan {
+            isi n = dex_panggil(aliran_baca,
+                "Ljava/io/InputStream;", "read", "I",
+                ["[B"], penyangga)
+            jika n < 0 {
+                jalan = salah
+            } kalau tidak jika n > 0 {
+                dex_panggil(aliran_tulis,
+                    "Ljava/io/OutputStream;", "write", "V",
+                    ["[B", "I", "I"], penyangga, 0, n)
+            }
+        }
+        dex_panggil(sesi,
+            "Landroid/content/pm/PackageInstaller$Session;",
+            "fsync", "V", ["Ljava/io/OutputStream;"],
+            aliran_tulis)
+    } tangkap galat {
+        tersalin = salah
+    }
+    coba {
+        jika aliran_baca != kosong {
+            dex_panggil(aliran_baca, "Ljava/io/InputStream;",
+                "close", "V", [])
+        }
+        jika aliran_tulis != kosong {
+            dex_panggil(aliran_tulis,
+                "Ljava/io/OutputStream;", "close", "V", [])
+        }
+    } tangkap galat {
+        pegangan = pegangan
+    }
+    jb_kunci_pasang_lagi(pegangan)
+    jika bukan tersalin {
+        coba {
+            dex_panggil(sesi,
+                "Landroid/content/pm/PackageInstaller$Session;",
+                "abandon", "V", [])
+            dex_panggil(sesi,
+                "Landroid/content/pm/PackageInstaller$Session;",
+                "close", "V", [])
+        } tangkap galat {
+            sesi = sesi
+        }
+        kembali jb_status_gagal(
+            "berkas tidak tersalin ke sesi")
+    }
+    isi terkirim = salah
+    coba {
+        isi pi = jb_pending_status(sesi_id, "pasang", paket,
+            nama)
+        jika pi != kosong {
+            isi pengirim = dex_panggil(pi,
+                "Landroid/app/PendingIntent;",
+                "getIntentSender",
+                "Landroid/content/IntentSender;", [])
+            jika pengirim != kosong {
+                dex_panggil(sesi,
+                    "Landroid/content/pm/PackageInstaller$Session;",
+                    "commit", "V",
+                    ["Landroid/content/IntentSender;"],
+                    pengirim)
+                terkirim = benar
+            }
+        }
+        dex_panggil(sesi,
+            "Landroid/content/pm/PackageInstaller$Session;",
+            "close", "V", [])
+    } tangkap galat {
+        terkirim = salah
+    }
+    jika bukan terkirim {
+        kembali jb_status_gagal("PendingIntent gagal dibuat")
+    }
+    kembali "status=ok"
+}

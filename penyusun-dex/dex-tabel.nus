@@ -36,8 +36,13 @@ fungsi dex_tambah_field(kelas_dex, nama, jenis, akses) {
 }
 
 fungsi dex_kode(register, masuk, keluar, instruksi) {
+    // "coba": daftar [label_awal, label_akhir,
+    // label_penangkap, deskriptor_pengecualian] untuk
+    // tries/handlers code_item; kosong berarti tanpa coba
+    // dan keluaran sama persis seperti sebelumnya.
     kembali {"register": register, "masuk": masuk,
-        "keluar": keluar, "instruksi": instruksi}
+        "keluar": keluar, "instruksi": instruksi,
+        "coba": []}
 }
 
 fungsi dex_metode_langsung(metode) {
@@ -147,6 +152,12 @@ fungsi dex_kumpulkan(daftar_kelas) {
             catat_metode(kelas_dex["deskriptor"], metode["nama"],
                 metode["kembali"], metode["parameter"])
             jika metode["kode"] != kosong {
+                jika ada(metode["kode"], "coba") {
+                    untuk coba_satu dalam
+                            metode["kode"]["coba"] {
+                        catat_jenis(coba_satu[3])
+                    }
+                }
                 untuk ins dalam metode["kode"]["instruksi"] {
                     jika mulai_dengan(ins[0], "invoke-") {
                         isi ref = ins[1]

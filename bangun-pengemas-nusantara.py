@@ -12,6 +12,18 @@ dicetak, dicatat, atau dimasukkan ke repo. Runtime memakai
 varian khusus toko (NUSANTARA_TOKO_SAJA, bangun.sh toko) dan
 DEX khusus toko (buat_dex.py --toko): tanpa isi kamera,
 mikrofon, sensor, Bluetooth, equalizer, dan media generik.
+
+Mode tanpa pustaka asli (APK tanpa .so, tahap APK tanpa
+pustaka C): tambah --tanpa-pustaka-asli. Mode ini memakai
+DEX dan .nbc yang sudah ada (tidak membangun runtime C,
+tidak membuat DEX baru, tidak menimpa dist/PlaUjiToko.apk);
+keluaran bawaannya dist/PlaUjiToko-tanpa-pustaka-asli.apk.
+Pilihan lain: --dex <jalur> memakai DEX lain yang sudah
+jadi, --keluaran <jalur> menentukan APK hasil, dan
+--tanpa-assets-program membuang assets/program.nbc/.nus
+bila program sudah berada di dalam DEX. Contoh:
+  python3 bangun-pengemas-nusantara.py 6 0.6-uji \\
+      --tanpa-pustaka-asli
 """
 import hashlib
 import os
@@ -54,9 +66,36 @@ def jalankan(perintah, env=None, cwd=None):
     return hasil.stdout
 
 
+def ambil_opsi(argumen, nama):
+    """Ambil --nama <nilai> dari daftar, kembalikan nilainya."""
+    if nama not in argumen:
+        return None
+    indeks = argumen.index(nama)
+    if indeks + 1 >= len(argumen):
+        raise SystemExit("pilihan %s butuh nilai jalur" % nama)
+    nilai = argumen[indeks + 1]
+    del argumen[indeks:indeks + 2]
+    return nilai
+
+
 def main():
-    versi_code = int(sys.argv[1]) if len(sys.argv) > 1 else 6
-    versi_nama = sys.argv[2] if len(sys.argv) > 2 else "0.6-uji"
+    argumen = list(sys.argv[1:])
+    tanpa_pustaka_asli = "--tanpa-pustaka-asli" in argumen
+    if tanpa_pustaka_asli:
+        argumen.remove("--tanpa-pustaka-asli")
+    tanpa_assets = "--tanpa-assets-program" in argumen
+    if tanpa_assets:
+        argumen.remove("--tanpa-assets-program")
+    # Jalur relatif diartikan dari folder pemanggil, bukan
+    # folder sementara tempat pengemas dijalankan.
+    dex_pilihan = ambil_opsi(argumen, "--dex")
+    if dex_pilihan:
+        dex_pilihan = os.path.abspath(dex_pilihan)
+    keluar_pilihan = ambil_opsi(argumen, "--keluaran")
+    if keluar_pilihan:
+        keluar_pilihan = os.path.abspath(keluar_pilihan)
+    versi_code = int(argumen[0]) if argumen else 6
+    versi_nama = argumen[1] if len(argumen) > 1 else "0.6-uji"
     sandi = baca_sandi()
     env = dict(os.environ)
     env["PLA_SANDI_SEMENTARA"] = sandi
@@ -117,34 +156,62 @@ def main():
             print(hasil.strip().splitlines()[0])
 
         toko_nbc = os.path.join(AKAR, "dist", "uji-toko.nbc")
-        kompilasi_nusantara(os.path.join(AKAR, "uji-toko.nus"),
-                            toko_nbc)
+        dex = dex_pilihan or os.path.join(
+            AKAR, "dist", "classes-ujitoko.dex")
+        if tanpa_pustaka_asli:
+            # Pakai DEX/.nbc yang sudah ada persis; runtime C
+            # dan DEX tidak dibangun ulang pada mode ini.
+            for jalur, keterangan in (
+                    (dex, "DEX"), (toko_nbc, "bytecode .nbc")):
+                if not tanpa_assets or keterangan == "DEX":
+                    if not os.path.isfile(jalur):
+                        raise SystemExit(
+                            "%s tidak ditemukan: %s"
+                            % (keterangan, jalur))
+            print("Mode tanpa pustaka asli: DEX yang ada "
+                  "dipakai, runtime C tidak dibangun.")
+        else:
+            kompilasi_nusantara(
+                os.path.join(AKAR, "uji-toko.nus"), toko_nbc)
         pengemas_nbc = os.path.join(folder, "pengemas.nbc")
         kompilasi_nusantara(
             os.path.join(AKAR, "pengemas", "pengemas.nus"),
             pengemas_nbc)
 
-        # Runtime khusus toko + DEX khusus toko.
-        jalankan(["bash",
-                  os.path.join(AKAR, "jalur-pertama", "runtime",
-                               "bangun.sh"), "toko"], env)
-        jalankan([sys.executable,
-                  os.path.join(AKAR, "jalur-pertama", "alat",
-                               "buat_dex.py"),
-                  "--package", "id.pla.ujitoko", "--toko",
-                  "--out",
-                  os.path.join(AKAR, "dist",
-                               "classes-ujitoko.dex")], env)
-        runtime = os.path.join(AKAR, "jalur-pertama", "runtime",
-                               "build", "toko")
-        keluar = os.path.join(AKAR, "dist", "PlaUjiToko.apk")
-        baris_masuk = [
-            os.path.join(runtime, "arm64-v8a", "libnusantara.so"),
-            os.path.join(runtime, "armeabi-v7a", "libnusantara.so"),
-            os.path.join(runtime, "x86_64", "libnusantara.so"),
-            toko_nbc,
-            os.path.join(AKAR, "uji-toko.nus"),
-            os.path.join(AKAR, "dist", "classes-ujitoko.dex"),
+        if tanpa_pustaka_asli:
+            jalur_so = ["-", "-", "-"]
+            keluar = keluar_pilihan or os.path.join(
+                AKAR, "dist",
+                "PlaUjiToko-tanpa-pustaka-asli.apk")
+        else:
+            # Runtime khusus toko + DEX khusus toko.
+            jalankan(["bash",
+                      os.path.join(AKAR, "jalur-pertama",
+                                   "runtime", "bangun.sh"),
+                      "toko"], env)
+            jalankan([sys.executable,
+                      os.path.join(AKAR, "jalur-pertama",
+                                   "alat", "buat_dex.py"),
+                      "--package", "id.pla.ujitoko", "--toko",
+                      "--out", dex], env)
+            runtime = os.path.join(
+                AKAR, "jalur-pertama", "runtime", "build",
+                "toko")
+            jalur_so = [
+                os.path.join(runtime, "arm64-v8a",
+                             "libnusantara.so"),
+                os.path.join(runtime, "armeabi-v7a",
+                             "libnusantara.so"),
+                os.path.join(runtime, "x86_64",
+                             "libnusantara.so"),
+            ]
+            keluar = keluar_pilihan or os.path.join(
+                AKAR, "dist", "PlaUjiToko.apk")
+        baris_masuk = jalur_so + [
+            "-" if tanpa_assets else toko_nbc,
+            "-" if tanpa_assets else os.path.join(
+                AKAR, "uji-toko.nus"),
+            dex,
             "id.pla.ujitoko", "PlaUjiToko",
             str(versi_code), versi_nama,
             kunci_pem, sertifikat_pem, keluar,
@@ -154,7 +221,7 @@ def main():
             f.write("\n".join(baris_masuk) + "\n")
         hasil = jalankan([vm, pengemas_nbc], env, cwd=folder)
         print(hasil.strip().splitlines()[0])
-    print("APK uji selesai: dist/PlaUjiToko.apk")
+    print("APK uji selesai: %s" % keluar)
     return 0
 
 

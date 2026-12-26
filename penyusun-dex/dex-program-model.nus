@@ -1,0 +1,261 @@
+// Backend Nusantara ke DEX, tahap 3 PlaUjiToko.
+// Bagian: model program. Sumber Nusantara subset (fungsi
+// tingkat atas dan global; kelas dan fungsi bersarang
+// ditolak jelas) dikompilasi menjadi metode statis
+// Object...->Object pada kelas program, global menjadi
+// field statis Object. Nilai: angka Double, benar/salah
+// Boolean, teks kelas Teks berisi byte[], daftar
+// ArrayList, kamus LinkedHashMap berkunci String presisi
+// byte, kosong null. Helper nilai dan bawaan ada di kelas
+// Bantu (runtime-dex/, ditulis Nusantara memakai intrinsik
+// dex_*); fungsi luar yang didaftarkan pemanggil, misalnya
+// mentah_* jembatan Android, menjadi metode statis kelas
+// Jembatan Object...->Object dan tidak diimplementasikan
+// di sini.
+
+isi DP_PAKET = ""
+isi DP_JALUR_PAKET = ""
+isi DP_DESC_PROGRAM = ""
+isi DP_DESC_BANTU = ""
+isi DP_DESC_TEKS = ""
+isi DP_DESC_LEMPAR = ""
+isi DP_DESC_JEMBATAN = ""
+isi DP_DESC_KINI = ""
+isi DP_FUNGSI_KINI = {}
+isi DP_GLOBAL_KINI = {}
+isi DP_LUAR = {}
+isi DP_STATISTIK = {}
+
+fungsi dp_galat(pesan, baris) {
+    lempar {"pesan": pesan, "baris": baris}
+}
+
+fungsi dp_deskriptor(nama_kelas) {
+    kembali "L" + DP_JALUR_PAKET + "/" + nama_kelas + ";"
+}
+
+fungsi dp_param_objek(jumlah) {
+    isi hasil = []
+    isi i = 0
+    selama i < jumlah {
+        tambah(hasil, "Ljava/lang/Object;")
+        i = i + 1
+    }
+    kembali hasil
+}
+
+// Kelas Teks: pembungkus byte[] agar semantik teks byte
+// VM C persis, bukan String UTF-16.
+fungsi dp_kelas_teks() {
+    isi kelas_dex = dex_kelas(DP_DESC_TEKS,
+        "Ljava/lang/Object;", DEX_PUBLIK, "Teks.nus", [])
+    dex_tambah_field(kelas_dex, "b", "[B", DEX_PUBLIK)
+    dex_tambah_metode(kelas_dex, "<init>", "V", ["[B"],
+        DEX_PUBLIK + DEX_KONSTRUKTOR,
+        dex_kode(2, 2, 1, [
+            ["invoke-direct",
+                ["Ljava/lang/Object;", "<init>", "V", []],
+                [0]],
+            ["iput-object", 1, 0, [DP_DESC_TEKS, "b", "[B"]],
+            ["return-void"]
+        ]))
+    kembali kelas_dex
+}
+
+// Kelas Lempar: pengecualian DEX pembawa nilai lemparan
+// Nusantara apa pun jenisnya.
+fungsi dp_kelas_lempar() {
+    isi kelas_dex = dex_kelas(DP_DESC_LEMPAR,
+        "Ljava/lang/RuntimeException;", DEX_PUBLIK,
+        "Lempar.nus", [])
+    dex_tambah_field(kelas_dex, "nilai",
+        "Ljava/lang/Object;", DEX_PUBLIK)
+    dex_tambah_metode(kelas_dex, "<init>", "V",
+        ["Ljava/lang/Object;"],
+        DEX_PUBLIK + DEX_KONSTRUKTOR,
+        dex_kode(2, 2, 1, [
+            ["invoke-direct",
+                ["Ljava/lang/RuntimeException;", "<init>",
+                 "V", []],
+                [0]],
+            ["iput-object", 1, 0,
+                [DP_DESC_LEMPAR, "nilai",
+                 "Ljava/lang/Object;"]],
+            ["return-void"]
+        ]))
+    kembali kelas_dex
+}
+
+fungsi dp_tambah_konstruktor(kelas_dex) {
+    dex_tambah_metode(kelas_dex, "<init>", "V", [],
+        DEX_PUBLIK + DEX_KONSTRUKTOR,
+        dex_kode(1, 1, 1, [
+            ["invoke-direct",
+                ["Ljava/lang/Object;", "<init>", "V", []],
+                [0]],
+            ["return-void"]
+        ]))
+    kembali kosong
+}
+
+// Kumpulkan butir satu unit dari daftar sumber
+// [[jalur, basis], ...]; tiap butir dibungkus
+// [butir, peta_baris] agar galat menunjuk berkas aslinya.
+fungsi dp_kumpulkan_butir(daftar_sumber) {
+    isi hasil = []
+    untuk sumber dalam daftar_sumber {
+        isi jalur = sumber[0]
+        isi basis = sumber[1]
+        jika bukan ada_berkas(jalur) {
+            lempar "berkas sumber program tidak ditemukan: " +
+                jalur
+        }
+        isi gabungan = gabung_modul(baca_berkas(jalur),
+            basis, jalur, [])
+        isi butir = urai_program(leks(gabungan[0]))
+        untuk butir_satu dalam butir {
+            tambah(hasil, [butir_satu, gabungan[1]])
+        }
+    }
+    kembali hasil
+}
+
+// Kompilasi satu unit menjadi kelas_dex. Nama kelas
+// sederhana, misalnya Program, Bantu, atau Jembatan untuk
+// definisi tiruan pada bukti komputer.
+fungsi dp_kompilasi_unit(nama_kelas, daftar_sumber) {
+    DP_DESC_KINI = dp_deskriptor(nama_kelas)
+    isi terbungkus = dp_kumpulkan_butir(daftar_sumber)
+    isi fungsi_daftar = []
+    isi tingkat_atas = []
+    DP_FUNGSI_KINI = {}
+    DP_GLOBAL_KINI = {}
+    untuk bungkus dalam terbungkus {
+        isi butir = bungkus[0]
+        jika butir[0] == "fungsi" {
+            isi nama = butir[1]
+            jika ada(DP_FUNGSI_KINI, nama) {
+                peta_baris = bungkus[1]
+                dp_galat("Fungsi '" + nama +
+                    "' dibuat lebih dari sekali", butir[4])
+            }
+            jika ada(FUNGSI_BAWAAN, nama) {
+                peta_baris = bungkus[1]
+                dp_galat("Nama fungsi '" + nama +
+                    "' bentrok dengan fungsi bawaan",
+                    butir[4])
+            }
+            jika mulai_dengan(nama, "dex_") atau
+                    nama == "__awal" {
+                peta_baris = bungkus[1]
+                dp_galat("Nama fungsi '" + nama +
+                    "' disediakan backend DEX", butir[4])
+            }
+            DP_FUNGSI_KINI[nama] = panjang(butir[2])
+            tambah(fungsi_daftar, bungkus)
+        } kalau tidak jika butir[0] == "kelas" {
+            peta_baris = bungkus[1]
+            dp_galat("kelas '" + butir[1] +
+                "' tidak didukung backend DEX; subset " +
+                "backend hanya fungsi tingkat atas dan " +
+                "global", butir[4])
+        } kalau tidak {
+            tambah(tingkat_atas, bungkus)
+            jika butir[0] == "isi" {
+                DP_GLOBAL_KINI[butir[1]] = benar
+            }
+            jika butir[0] == "tugas" dan
+                    butir[1][0] == "var" {
+                DP_GLOBAL_KINI[butir[1][1]] = benar
+            }
+        }
+    }
+    isi kelas_dex = dex_kelas(DP_DESC_KINI,
+        "Ljava/lang/Object;", DEX_PUBLIK,
+        nama_kelas + ".nus", [])
+    dp_tambah_konstruktor(kelas_dex)
+    untuk nama_global dalam DP_GLOBAL_KINI {
+        dex_tambah_field(kelas_dex, nama_global,
+            "Ljava/lang/Object;",
+            DEX_PUBLIK + DEX_STATIS)
+    }
+    // __awal: pernyataan tingkat atas, dipanggil pemanggil
+    // sekali sebelum fungsi lain unit ini.
+    isi badan_awal = []
+    untuk bungkus dalam tingkat_atas {
+        tambah(badan_awal, bungkus[0])
+    }
+    jika panjang(tingkat_atas) > 0 {
+        peta_baris = tingkat_atas[0][1]
+    }
+    dex_tambah_metode(kelas_dex, "__awal", "Ljava/lang/Object;",
+        [], DEX_PUBLIK + DEX_STATIS,
+        dp_kode_fungsi("__awal", [], badan_awal, benar))
+    untuk bungkus dalam fungsi_daftar {
+        isi butir = bungkus[0]
+        peta_baris = bungkus[1]
+        dex_tambah_metode(kelas_dex, butir[1],
+            "Ljava/lang/Object;",
+            dp_param_objek(panjang(butir[2])),
+            DEX_PUBLIK + DEX_STATIS,
+            dp_kode_fungsi(butir[1], butir[2], butir[3],
+                salah))
+    }
+    DP_STATISTIK["fungsi"] = DP_STATISTIK["fungsi"] +
+        panjang(fungsi_daftar)
+    DP_STATISTIK["global"] = DP_STATISTIK["global"] +
+        panjang(kunci(DP_GLOBAL_KINI))
+    kembali kelas_dex
+}
+
+// Daftar kelas DEX program: Teks, Lempar, lalu satu kelas
+// per unit. daftar_unit berisi
+// [nama_kelas, [[jalur_sumber, basis], ...]] dan
+// daftar_luar berisi [nama, jumlah_parameter] fungsi luar
+// kelas Jembatan yang disediakan pemanggil. Pemanggil
+// boleh menambah kelas lain (mis. 12 kelas Android
+// jb_kelas_android) ke daftar ini sebelum dex_bangun;
+// tanpa tambahan, keluaran sama persis seperti semula.
+fungsi dex_program_daftar_kelas(paket, daftar_unit,
+        daftar_luar) {
+    DP_PAKET = paket
+    DP_JALUR_PAKET = ganti_teks(paket, ".", "/")
+    DP_DESC_PROGRAM = dp_deskriptor("Program")
+    DP_DESC_BANTU = dp_deskriptor("Bantu")
+    DP_DESC_TEKS = dp_deskriptor("Teks")
+    DP_DESC_LEMPAR = dp_deskriptor("Lempar")
+    DP_DESC_JEMBATAN = dp_deskriptor("Jembatan")
+    DP_LUAR = {}
+    untuk luar dalam daftar_luar {
+        DP_LUAR[luar[0]] = luar[1]
+    }
+    DP_STATISTIK = {"fungsi": 0, "global": 0, "kelas": 0,
+        "metode": 0}
+    isi daftar_kelas = [dp_kelas_teks(), dp_kelas_lempar()]
+    untuk unit dalam daftar_unit {
+        tambah(daftar_kelas,
+            dp_kompilasi_unit(unit[0], unit[1]))
+    }
+    kembali daftar_kelas
+}
+
+// Statistik kelas/metode dari daftar akhir, termasuk
+// kelas tambahan pemanggil bila ada.
+fungsi dex_program_statistik_kelas(daftar_kelas) {
+    DP_STATISTIK["kelas"] = panjang(daftar_kelas)
+    isi jumlah_metode = 0
+    untuk kelas_dex dalam daftar_kelas {
+        jumlah_metode = jumlah_metode +
+            panjang(kelas_dex["metode"])
+    }
+    DP_STATISTIK["metode"] = jumlah_metode
+    kembali kosong
+}
+
+// Bangun DEX program lengkap tanpa kelas tambahan.
+fungsi dex_program_bangun(paket, daftar_unit, daftar_luar) {
+    isi daftar_kelas = dex_program_daftar_kelas(paket,
+        daftar_unit, daftar_luar)
+    dex_program_statistik_kelas(daftar_kelas)
+    kembali dex_bangun(daftar_kelas)
+}

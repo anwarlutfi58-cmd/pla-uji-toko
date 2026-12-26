@@ -8,6 +8,13 @@
 //   berkas .nbc, berkas .nus, berkas classes.dex,
 //   paket, label, versionCode, versionName,
 //   kunci privat PEM, sertifikat PEM, jalur APK keluaran.
+// Mode tanpa pustaka asli: ketiga jalur .so diisi "-"
+// (x86_64 boleh juga kosong); APK tanpa entri lib/.../*.so
+// dan manifest tanpa extractNativeLibs/useEmbeddedDex,
+// komponen dan 7 izin toko tetap sama. Sebagian .so saja
+// (mis. arm64 ada, armv7 "-") ditolak agar tidak setengah.
+// Berkas .nbc/.nus boleh "-" bila program sudah di dalam
+// DEX; bila diisi, assets/program.nbc/.nus seperti biasa.
 // Kunci/sertifikat PEM sementara disiapkan pemanggil dari
 // brankas dan dihapus sesudahnya; nilai rahasia tidak dicetak.
 //
@@ -32,6 +39,10 @@ fungsi baca_wajib(jalur, keterangan) {
     kembali baca_berkas(jalur)
 }
 
+fungsi jalur_kosong(jalur) {
+    kembali jalur == "-" atau jalur == ""
+}
+
 fungsi jalankan_pengemas() {
     jika bukan ada_berkas("pengemas-masuk.txt") {
         lempar "berkas pengemas-masuk.txt tidak ditemukan " +
@@ -46,35 +57,63 @@ fungsi jalankan_pengemas() {
     isi label = baris[7]
     isi versi_code = angka(baris[8])
     isi versi_nama = baris[9]
+    // Tanpa pustaka asli hanya bila ketiga .so kosong;
+    // mode lama wajib arm64+armv7 (x86_64 boleh kosong).
+    isi tanpa_pustaka_asli = jalur_kosong(baris[0]) dan
+        jalur_kosong(baris[1]) dan jalur_kosong(baris[2])
+    jika bukan tanpa_pustaka_asli dan
+            (jalur_kosong(baris[0]) atau jalur_kosong(baris[1])) {
+        lempar "pustaka asli tidak lengkap: isi jalur .so " +
+            "arm64 dan armv7 (x86_64 boleh '-'), atau '-' " +
+            "untuk ketiganya (mode tanpa pustaka asli)"
+    }
+    isi data_manifest = ""
+    jika tanpa_pustaka_asli {
+        data_manifest = buat_manifest_toko_tanpa_asli(paket,
+            label, versi_code, versi_nama)
+    } kalau tidak {
+        data_manifest = buat_manifest_toko(paket, label,
+            versi_code, versi_nama)
+    }
     isi entri = [
         {"nama": "AndroidManifest.xml",
-            "data": buat_manifest_toko(paket, label,
-                versi_code, versi_nama),
+            "data": data_manifest,
             "kompres": benar, "sejajar": 4},
         {"nama": "classes.dex",
             "data": baca_wajib(baris[5], "classes.dex"),
             "kompres": benar, "sejajar": 4},
         {"nama": "resources.arsc",
             "data": buat_resources_kosong(),
-            "kompres": salah, "sejajar": 4},
-        {"nama": "assets/program.nbc",
-            "data": baca_wajib(baris[3], "bytecode .nbc"),
-            "kompres": benar, "sejajar": 4},
-        {"nama": "assets/program.nus",
-            "data": baca_wajib(baris[4], "sumber .nus"),
-            "kompres": benar, "sejajar": 4},
-        {"nama": "lib/arm64-v8a/libnusantara.so",
-            "data": baca_wajib(baris[0], "pustaka arm64"),
-            "kompres": salah, "sejajar": 4096},
-        {"nama": "lib/armeabi-v7a/libnusantara.so",
-            "data": baca_wajib(baris[1], "pustaka armv7"),
-            "kompres": salah, "sejajar": 4096}
+            "kompres": salah, "sejajar": 4}
     ]
-    jika baris[2] != "-" dan baris[2] != "" {
+    jika bukan jalur_kosong(baris[3]) {
         tambah(entri,
-            {"nama": "lib/x86_64/libnusantara.so",
-                "data": baca_wajib(baris[2], "pustaka x86_64"),
+            {"nama": "assets/program.nbc",
+                "data": baca_wajib(baris[3], "bytecode .nbc"),
+                "kompres": benar, "sejajar": 4})
+    }
+    jika bukan jalur_kosong(baris[4]) {
+        tambah(entri,
+            {"nama": "assets/program.nus",
+                "data": baca_wajib(baris[4], "sumber .nus"),
+                "kompres": benar, "sejajar": 4})
+    }
+    jika bukan tanpa_pustaka_asli {
+        tambah(entri,
+            {"nama": "lib/arm64-v8a/libnusantara.so",
+                "data": baca_wajib(baris[0], "pustaka arm64"),
                 "kompres": salah, "sejajar": 4096})
+        tambah(entri,
+            {"nama": "lib/armeabi-v7a/libnusantara.so",
+                "data": baca_wajib(baris[1], "pustaka armv7"),
+                "kompres": salah, "sejajar": 4096})
+        jika bukan jalur_kosong(baris[2]) {
+            tambah(entri,
+                {"nama": "lib/x86_64/libnusantara.so",
+                    "data": baca_wajib(baris[2],
+                        "pustaka x86_64"),
+                    "kompres": salah, "sejajar": 4096})
+        }
     }
     isi kunci = kunci_rsa_dari_pem(baris[10])
     isi der_sertifikat = baca_pem(baris[11], "CERTIFICATE")
@@ -100,7 +139,12 @@ fungsi jalankan_pengemas() {
     jika bukan tulis_berkas(baris[12], apk) {
         lempar "gagal menulis APK keluaran: " + baris[12]
     }
-    cetak("APK ditulis pengemas Nusantara: " + baris[12] +
+    isi keterangan_mode = "dengan pustaka asli"
+    jika tanpa_pustaka_asli {
+        keterangan_mode = "tanpa pustaka asli"
+    }
+    cetak("APK ditulis pengemas Nusantara (" +
+        keterangan_mode + "): " + baris[12] +
         " (" + teks(panjang(apk)) + " byte)")
     kembali kosong
 }

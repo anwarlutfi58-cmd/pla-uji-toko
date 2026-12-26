@@ -1,0 +1,231 @@
+// Runtime DEX Bahasa Nusantara sendiri.
+// Bagian: acak tentu, tanggal UTC, waktu, dan berkas,
+// semantik persis VM C. Galat berkas Java ditangkap di
+// sini dan diubah menjadi nilai gagal yang sama seperti C
+// (teks kosong, salah, atau -1), tidak dilempar ke program.
+
+isi BENIH_ACAK_DEX = 123456789
+
+fungsi bawaan_benih_acak(args) {
+    isi n = potong_angka(arg_angka_dex(args, 0))
+    BENIH_ACAK_DEX = n - lantai_angka(dex_angka_bagi(n,
+        4294967296)) * 4294967296
+    kembali kosong
+}
+
+fungsi bawaan_acak(args) {
+    isi v = BENIH_ACAK_DEX * 1664525 + 1013904223
+    BENIH_ACAK_DEX = v - lantai_angka(dex_angka_bagi(v,
+        4294967296)) * 4294967296
+    kembali dex_angka_bagi(BENIH_ACAK_DEX, 4294967296)
+}
+
+// Tanggal UTC dari epoch detik, algoritma sipil yang sama
+// dengan VM C; pembagian mengikuti C (bawah untuk era,
+// potong untuk sisanya yang tidak negatif).
+fungsi bawaan_tanggal_dari(args) {
+    isi epoch = potong_angka(arg_angka_dex(args, 0))
+    isi hari_total = bagi_bawah(epoch, 86400)
+    isi detik_hari = epoch - hari_total * 86400
+    isi z = hari_total + 719468
+    isi era = bagi_bawah(z, 146097)
+    isi doe = z - era * 146097
+    isi yoe = bagi_potong(doe - bagi_potong(doe, 1460) +
+        bagi_potong(doe, 36524) - bagi_potong(doe, 146096),
+        365)
+    isi tahun = yoe + era * 400
+    isi doy = doe - (365 * yoe + bagi_potong(yoe, 4) -
+        bagi_potong(yoe, 100))
+    isi mp = bagi_potong(5 * doy + 2, 153)
+    isi tanggal = doy - bagi_potong(153 * mp + 2, 5) + 1
+    isi bulan = mp + 3
+    jika mp >= 10 {
+        bulan = mp - 9
+    }
+    jika bulan <= 2 {
+        tahun = tahun + 1
+    }
+    isi hasil = dex_baru("Ljava/util/LinkedHashMap;", [])
+    atur_atribut_nilai(hasil, "tahun", tahun)
+    atur_atribut_nilai(hasil, "bulan", bulan)
+    atur_atribut_nilai(hasil, "tanggal", tanggal)
+    atur_atribut_nilai(hasil, "jam",
+        bagi_potong(detik_hari, 3600))
+    atur_atribut_nilai(hasil, "menit",
+        bagi_potong(dex_angka_modulo(detik_hari, 3600), 60))
+    atur_atribut_nilai(hasil, "detik",
+        dex_angka_modulo(detik_hari, 60))
+    isi hari = dex_angka_modulo(hari_total + 4, 7)
+    jika hari < 0 {
+        hari = hari + 7
+    }
+    atur_atribut_nilai(hasil, "hari", hari)
+    kembali hasil
+}
+
+fungsi bawaan_epoch_dari(args) {
+    isi tahun = potong_angka(arg_angka_dex(args, 0))
+    isi bulan = potong_angka(arg_angka_dex(args, 1))
+    isi tanggal = potong_angka(arg_angka_dex(args, 2))
+    isi jam = potong_angka(arg_angka_dex(args, 3))
+    isi menit = potong_angka(arg_angka_dex(args, 4))
+    isi detik = potong_angka(arg_angka_dex(args, 5))
+    isi y = tahun
+    jika bulan <= 2 {
+        y = y - 1
+    }
+    isi era = bagi_bawah(y, 400)
+    isi yoe = y - era * 400
+    isi mp = bulan + 9
+    jika bulan > 2 {
+        mp = bulan - 3
+    }
+    isi doy = bagi_potong(153 * mp + 2, 5) + tanggal - 1
+    isi doe = yoe * 365 + bagi_potong(yoe, 4) -
+        bagi_potong(yoe, 100) + doy
+    isi hari_total = era * 146097 + doe - 719468
+    kembali hari_total * 86400 + jam * 3600 + menit * 60 +
+        detik
+}
+
+fungsi bawaan_waktu_sekarang(args) {
+    isi ms = dex_statis("Ljava/lang/System;",
+        "currentTimeMillis", "J", [])
+    kembali lantai_angka(dex_angka_bagi(ms, 1000))
+}
+
+fungsi bawaan_baca_berkas(args) {
+    isi jalur = teks_java(arg_teks_dex(args, 0))
+    isi penyangga = dex_baru(
+        "Ljava/io/ByteArrayOutputStream;", [])
+    coba {
+        isi aliran = dex_baru("Ljava/io/FileInputStream;",
+            ["Ljava/lang/String;"], jalur)
+        isi potong = dex_larik_baru("[B", 8192)
+        isi jalan = benar
+        selama jalan {
+            isi n = dex_panggil(aliran,
+                "Ljava/io/FileInputStream;", "read", "I",
+                ["[B"], potong)
+            jika n <= 0 {
+                jalan = salah
+            } kalau tidak {
+                dex_panggil(penyangga,
+                    "Ljava/io/ByteArrayOutputStream;",
+                    "write", "V", ["[B", "I", "I"], potong,
+                    0, n)
+            }
+        }
+        dex_panggil(aliran, "Ljava/io/FileInputStream;",
+            "close", "V", [])
+    } tangkap galat {
+        // Berkas tidak ada atau putus dibaca: kembalikan
+        // yang sudah terbaca, seperti fread VM C.
+    }
+    kembali teks_dari_byte(dex_panggil(penyangga,
+        "Ljava/io/ByteArrayOutputStream;", "toByteArray",
+        "[B", []))
+}
+
+fungsi tulis_berkas_dex(args, tambah) {
+    isi jalur = teks_java(arg_teks_dex(args, 0))
+    isi isi_teks = arg_teks_dex(args, 1)
+    isi berhasil = salah
+    coba {
+        isi aliran = dex_baru("Ljava/io/FileOutputStream;",
+            ["Ljava/lang/String;", "Z"], jalur, tambah)
+        dex_panggil(aliran, "Ljava/io/FileOutputStream;",
+            "write", "V", ["[B"], byte_dari_nilai(isi_teks))
+        dex_panggil(aliran, "Ljava/io/FileOutputStream;",
+            "close", "V", [])
+        berhasil = benar
+    } tangkap galat {
+        berhasil = salah
+    }
+    kembali berhasil
+}
+
+fungsi bawaan_tulis_berkas(args) {
+    kembali tulis_berkas_dex(args, salah)
+}
+
+fungsi bawaan_tambah_berkas(args) {
+    kembali tulis_berkas_dex(args, benar)
+}
+
+fungsi berkas_java(args) {
+    kembali dex_baru("Ljava/io/File;",
+        ["Ljava/lang/String;"],
+        teks_java(arg_teks_dex(args, 0)))
+}
+
+fungsi bawaan_ada_berkas(args) {
+    kembali dex_panggil(berkas_java(args),
+        "Ljava/io/File;", "exists", "Z", [])
+}
+
+fungsi bawaan_hapus_berkas(args) {
+    kembali dex_panggil(berkas_java(args),
+        "Ljava/io/File;", "delete", "Z", [])
+}
+
+fungsi bawaan_buat_folder(args) {
+    kembali dex_panggil(berkas_java(args),
+        "Ljava/io/File;", "mkdir", "Z", [])
+}
+
+fungsi bawaan_ukuran_berkas(args) {
+    isi berkas = berkas_java(args)
+    isi ada = dex_panggil(berkas, "Ljava/io/File;",
+        "exists", "Z", [])
+    isi berkas_biasa = dex_panggil(berkas, "Ljava/io/File;",
+        "isFile", "Z", [])
+    jika bukan ada atau bukan berkas_biasa {
+        kembali -1
+    }
+    kembali dex_panggil(berkas, "Ljava/io/File;", "length",
+        "J", [])
+}
+
+fungsi bawaan_daftar_folder(args) {
+    isi hasil = dex_baru("Ljava/util/ArrayList;", [])
+    isi larik = dex_panggil(berkas_java(args),
+        "Ljava/io/File;", "list", "[Ljava/lang/String;", [])
+    jika larik == kosong {
+        kembali hasil
+    }
+    isi n = dex_larik_panjang(larik)
+    isi i = 0
+    selama i < n {
+        dex_panggil(hasil, "Ljava/util/ArrayList;", "add",
+            "Z", ["Ljava/lang/Object;"],
+            dari_java(dex_larik_ambil(larik, i,
+                "Ljava/lang/String;")))
+        i = i + 1
+    }
+    // Urut sisip menurut strcmp byte, sama seperti VM C.
+    isi a = 1
+    selama a < ukuran_daftar(hasil) {
+        isi kunci = ambil_daftar(hasil, a)
+        isi b = a - 1
+        isi geser = benar
+        selama geser dan b >= 0 {
+            jika strcmp_byte(ambil_daftar(hasil, b),
+                    kunci) > 0 {
+                dex_panggil(hasil,
+                    "Ljava/util/ArrayList;", "set",
+                    "Ljava/lang/Object;",
+                    ["I", "Ljava/lang/Object;"], b + 1,
+                    ambil_daftar(hasil, b))
+                b = b - 1
+            } kalau tidak {
+                geser = salah
+            }
+        }
+        dex_panggil(hasil, "Ljava/util/ArrayList;", "set",
+            "Ljava/lang/Object;",
+            ["I", "Ljava/lang/Object;"], b + 1, kunci)
+        a = a + 1
+    }
+    kembali hasil
+}

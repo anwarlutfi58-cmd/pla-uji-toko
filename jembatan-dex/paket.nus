@@ -1,0 +1,137 @@
+// Bagian: folder aplikasi, ABI, SDK, versi terpasang,
+// dan membuka aplikasi. Semantik sama jalur_toko.h dan
+// folder/internet jalur_hp.h: gagal berarti kosong, -1,
+// atau 0, bukan galat yang dilempar ke mesin.
+
+fungsi mentah_folder_aplikasi() {
+    isi konteks = jb_konteks()
+    jika konteks == kosong { kembali "" }
+    isi hasil = ""
+    coba {
+        isi folder = dex_panggil(konteks,
+            "Landroid/content/Context;", "getFilesDir",
+            "Ljava/io/File;", [])
+        jika folder != kosong {
+            isi jalur = dex_panggil(folder, "Ljava/io/File;",
+                "getAbsolutePath", "Ljava/lang/String;", [])
+            jika jalur != kosong {
+                hasil = dex_dari_java(jalur)
+            }
+        }
+    } tangkap galat {
+        hasil = ""
+    }
+    kembali hasil
+}
+
+fungsi mentah_abi() {
+    isi hasil = ""
+    coba {
+        isi larik = dex_sfield("Landroid/os/Build;",
+            "SUPPORTED_ABIS", "[Ljava/lang/String;")
+        jika larik != kosong dan
+                dex_larik_panjang(larik) > 0 {
+            isi pertama = dex_larik_ambil(larik, 0,
+                "Ljava/lang/String;")
+            jika pertama != kosong {
+                hasil = dex_dari_java(pertama)
+            }
+        }
+    } tangkap galat {
+        hasil = ""
+    }
+    kembali hasil
+}
+
+fungsi mentah_sdk() {
+    kembali jb_sdk()
+}
+
+// Info paket terpasang atau kosong. Bendera 0 sama C.
+fungsi jb_info_paket(paket) {
+    isi pm = jb_pm()
+    jika pm == kosong { kembali kosong }
+    isi info = kosong
+    coba {
+        info = dex_panggil(pm,
+            "Landroid/content/pm/PackageManager;",
+            "getPackageInfo", "Landroid/content/pm/PackageInfo;",
+            ["Ljava/lang/String;", "I"],
+            dex_teks_java(paket), 0)
+    } tangkap galat {
+        info = kosong
+    }
+    kembali info
+}
+
+// versionCode satu PackageInfo; SDK 28 ke atas memakai
+// getLongVersionCode, di bawahnya field versionCode.
+fungsi jb_versi_info(info) {
+    isi hasil = 0 - 1
+    jika info == kosong { kembali hasil }
+    jika jb_sdk() >= 28 {
+        coba {
+            hasil = dex_panggil(info,
+                "Landroid/content/pm/PackageInfo;",
+                "getLongVersionCode", "J", [])
+        } tangkap galat {
+            hasil = 0 - 1
+        }
+    }
+    jika hasil < 0 {
+        coba {
+            hasil = dex_field(info,
+                "Landroid/content/pm/PackageInfo;",
+                "versionCode", "I")
+        } tangkap galat {
+            hasil = 0 - 1
+        }
+    }
+    kembali hasil
+}
+
+fungsi mentah_versi_terpasang(paket) {
+    jika panjang(paket) == 0 { kembali 0 - 1 }
+    kembali jb_versi_info(jb_info_paket(paket))
+}
+
+fungsi mentah_nama_versi(paket) {
+    isi hasil = ""
+    isi info = jb_info_paket(paket)
+    jika info == kosong { kembali hasil }
+    coba {
+        isi nama = dex_field(info,
+            "Landroid/content/pm/PackageInfo;", "versionName",
+            "Ljava/lang/String;")
+        jika nama != kosong { hasil = dex_dari_java(nama) }
+    } tangkap galat {
+        hasil = ""
+    }
+    kembali hasil
+}
+
+fungsi mentah_buka(paket) {
+    isi pm = jb_pm()
+    isi konteks = jb_konteks()
+    jika pm == kosong atau konteks == kosong { kembali 0 }
+    isi ok = 0
+    coba {
+        isi intent = dex_panggil(pm,
+            "Landroid/content/pm/PackageManager;",
+            "getLaunchIntentForPackage",
+            "Landroid/content/Intent;", ["Ljava/lang/String;"],
+            dex_teks_java(paket))
+        jika intent != kosong {
+            dex_panggil(intent, "Landroid/content/Intent;",
+                "addFlags", "Landroid/content/Intent;", ["I"],
+                268435456)
+            dex_panggil(konteks, "Landroid/content/Context;",
+                "startActivity", "V",
+                ["Landroid/content/Intent;"], intent)
+            ok = 1
+        }
+    } tangkap galat {
+        ok = 0
+    }
+    kembali ok
+}

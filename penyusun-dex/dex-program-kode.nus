@@ -1,0 +1,765 @@
+// Backend Nusantara ke DEX.
+// Bagian: pembangkit kode metode. Lokal dan hasil antara
+// ekspresi tinggal di frame Object[] (register 0), jadi
+// batas register 4 bit format DEX tidak membatasi jumlah
+// lokal; register tetap hanya untuk nilai sesaat:
+//   0 frame, 1 dan 2 objek sesaat, 3 dan 7 bilangan bulat
+//   sesaat, 4-5 double sesaat, 6 pengecualian sesaat,
+//   8..31 daerah argumen invoke, sesudahnya parameter.
+// Panggilan memakai invoke 35c sampai 5 kata argumen dan
+// invoke/range selebihnya. coba menjadi tries/handlers
+// DEX berjenis Exception; lempar melempar kelas Lempar
+// pembawa nilai Nusantara.
+
+isi DP_R_FRAME = 0
+isi DP_R_TMP = 1
+isi DP_R_TMP2 = 2
+isi DP_R_INT = 3
+isi DP_R_WIDE = 4
+isi DP_R_EXC = 6
+isi DP_R_INT2 = 7
+isi DP_R_ARG = 8
+isi DP_ARG_MAKS = 24
+
+isi DP_INSTRUKSI = []
+isi DP_COBA = []
+isi DP_LINGKUP = []
+isi DP_SLOT_BERIKUT = 0
+isi DP_SLOT_MAKS = 0
+isi DP_TEMP = 0
+isi DP_LABEL_BERIKUT = 0
+isi DP_KELUAR_MAKS = 0
+isi DP_DALAM_AWAL = salah
+isi DP_NAMA_FUNGSI_KINI = ""
+
+fungsi dp_pancar(instruksi) {
+    tambah(DP_INSTRUKSI, instruksi)
+    kembali kosong
+}
+
+fungsi dp_label_baru() {
+    DP_LABEL_BERIKUT = DP_LABEL_BERIKUT + 1
+    kembali "L" + teks(DP_LABEL_BERIKUT)
+}
+
+fungsi dp_catat_slot(slot) {
+    jika slot + 1 > DP_SLOT_MAKS {
+        DP_SLOT_MAKS = slot + 1
+    }
+    kembali kosong
+}
+
+fungsi dp_ambil_slot(slot, reg) {
+    dp_catat_slot(slot)
+    dp_pancar(["const/16", DP_R_INT2, slot])
+    dp_pancar(["aget-object", reg, DP_R_FRAME, DP_R_INT2])
+    kembali kosong
+}
+
+fungsi dp_simpan_slot(slot, reg) {
+    dp_catat_slot(slot)
+    dp_pancar(["const/16", DP_R_INT2, slot])
+    dp_pancar(["aput-object", reg, DP_R_FRAME, DP_R_INT2])
+    kembali kosong
+}
+
+fungsi dp_slot_baru() {
+    isi slot = DP_SLOT_BERIKUT
+    DP_SLOT_BERIKUT = DP_SLOT_BERIKUT + 1
+    dp_catat_slot(slot)
+    kembali slot
+}
+
+fungsi dp_dorong_lingkup() {
+    tambah(DP_LINGKUP, {})
+    kembali kosong
+}
+
+fungsi dp_lepas_lingkup() {
+    isi daftar_baru = []
+    isi i = 0
+    selama i < panjang(DP_LINGKUP) - 1 {
+        tambah(daftar_baru, DP_LINGKUP[i])
+        i = i + 1
+    }
+    DP_LINGKUP = daftar_baru
+    kembali kosong
+}
+
+fungsi dp_nyatakan(nama) {
+    isi slot = dp_slot_baru()
+    isi lingkup = DP_LINGKUP[panjang(DP_LINGKUP) - 1]
+    lingkup[nama] = slot
+    kembali slot
+}
+
+fungsi dp_cari_lokal(nama) {
+    isi i = panjang(DP_LINGKUP) - 1
+    selama i >= 0 {
+        jika ada(DP_LINGKUP[i], nama) {
+            kembali DP_LINGKUP[i][nama]
+        }
+        i = i - 1
+    }
+    kembali -1
+}
+
+// Invoke dengan daftar register kata argumen; catat
+// outs_size terbesar metode.
+fungsi dp_invoke(jenis, ref, regs) {
+    jika panjang(regs) > DP_KELUAR_MAKS {
+        DP_KELUAR_MAKS = panjang(regs)
+    }
+    jika panjang(regs) > DP_ARG_MAKS {
+        lempar "argumen invoke melebihi daerah argumen " +
+            "backend DEX pada fungsi " + DP_NAMA_FUNGSI_KINI
+    }
+    isi semua_kecil = benar
+    untuk reg dalam regs {
+        jika reg > 15 {
+            semua_kecil = salah
+        }
+    }
+    jika panjang(regs) <= 5 dan semua_kecil {
+        dp_pancar([jenis, ref, regs])
+    } kalau tidak {
+        dp_pancar([jenis + "/range", ref, regs[0],
+            panjang(regs)])
+    }
+    kembali kosong
+}
+
+// Panggil metode Bantu dengan argumen dari slot frame,
+// hasil disimpan ke slot_hasil.
+fungsi dp_panggil_bantu(nama, slot_arg, slot_hasil) {
+    // Argumen Bantu ditaruh di ujung daerah argumen agar
+    // tidak menimpa register argumen invoke luar yang
+    // sedang diisi konversi intrinsik.
+    isi regs = []
+    isi reg_awal = DP_R_ARG + DP_ARG_MAKS -
+        panjang(slot_arg)
+    isi i = 0
+    selama i < panjang(slot_arg) {
+        dp_ambil_slot(slot_arg[i], reg_awal + i)
+        tambah(regs, reg_awal + i)
+        i = i + 1
+    }
+    dp_invoke("invoke-static",
+        [DP_DESC_BANTU, nama, "Ljava/lang/Object;",
+         dp_param_objek(panjang(slot_arg))], regs)
+    dp_pancar(["move-result-object", DP_R_TMP])
+    dp_simpan_slot(slot_hasil, DP_R_TMP)
+    kembali kosong
+}
+
+fungsi dp_konst_kosong_slot(slot) {
+    dp_pancar(["const/4", DP_R_TMP, 0])
+    dp_simpan_slot(slot, DP_R_TMP)
+    kembali kosong
+}
+
+fungsi dp_konst_angka_slot(slot, nilai) {
+    isi byte = byte_double(nilai)
+    isi rendah = byte[0] + byte[1] * 256 +
+        byte[2] * 65536 + byte[3] * 16777216
+    isi tinggi = byte[4] + byte[5] * 256 +
+        byte[6] * 65536 + byte[7] * 16777216
+    dp_pancar(["const-wide", DP_R_WIDE, rendah, tinggi])
+    dp_invoke("invoke-static",
+        ["Ljava/lang/Double;", "valueOf",
+         "Ljava/lang/Double;", ["D"]],
+        [DP_R_WIDE, DP_R_WIDE + 1])
+    dp_pancar(["move-result-object", DP_R_TMP])
+    dp_simpan_slot(slot, DP_R_TMP)
+    kembali kosong
+}
+
+// Literal teks lewat base64 agar byte-nya persis.
+// Literal teks menjadi const-string yang tiap karakternya
+// satu byte literal (Latin-1), lalu getBytes ISO-8859-1
+// mengembalikan byte persisnya termasuk byte bukan UTF-8.
+// Jalur langsung ini tidak memanggil helper Bantu, karena
+// helper dekode64 sendiri berisi literal teks dan akan
+// berputar rekursif. Literal berbyte nol memakai jalur
+// base64 lama agar kunci kamus kolam string tidak
+// bertabrakan di byte nol.
+fungsi dp_konst_teks_slot(slot, nilai) {
+    isi ada_nol = salah
+    isi bagian = []
+    isi i = 0
+    selama i < panjang(nilai) {
+        isi b = byte_pada(nilai, i)
+        jika b == 0 {
+            ada_nol = benar
+        } kalau tidak jika b < 128 {
+            tambah(bagian, byte_satu(b))
+        } kalau tidak {
+            tambah(bagian, byte_satu(192 + lantai(b / 64)) +
+                byte_satu(128 + b % 64))
+        }
+        i = i + 1
+    }
+    jika ada_nol {
+        dp_pancar(["const-string", DP_R_TMP,
+            kode64(nilai)])
+        dp_invoke("invoke-static",
+            [DP_DESC_BANTU, "teks_dari_b64",
+             "Ljava/lang/Object;", ["Ljava/lang/Object;"]],
+            [DP_R_TMP])
+        dp_pancar(["move-result-object", DP_R_TMP])
+        dp_simpan_slot(slot, DP_R_TMP)
+        kembali kosong
+    }
+    dp_pancar(["const-string", DP_R_TMP,
+        gabung_teks(bagian, "")])
+    dp_pancar(["const-string", DP_R_TMP2, "ISO-8859-1"])
+    dp_invoke("invoke-virtual",
+        ["Ljava/lang/String;", "getBytes", "[B",
+         ["Ljava/lang/String;"]],
+        [DP_R_TMP, DP_R_TMP2])
+    dp_pancar(["move-result-object", DP_R_TMP2])
+    dp_pancar(["new-instance", DP_R_TMP, DP_DESC_TEKS])
+    dp_invoke("invoke-direct",
+        [DP_DESC_TEKS, "<init>", "V", ["[B"]],
+        [DP_R_TMP, DP_R_TMP2])
+    dp_simpan_slot(slot, DP_R_TMP)
+    kembali kosong
+}
+
+fungsi dp_lompat_jika_benar(reg, label) {
+    isi lewat = dp_label_baru()
+    dp_pancar(["if-eqz", reg, lewat])
+    dp_pancar(["goto/32", label])
+    dp_pancar(["label", lewat])
+    kembali kosong
+}
+
+fungsi dp_lompat_jika_salah(reg, label) {
+    isi lewat = dp_label_baru()
+    dp_pancar(["if-nez", reg, lewat])
+    dp_pancar(["goto/32", label])
+    dp_pancar(["label", lewat])
+    kembali kosong
+}
+
+// Nilai kebenaran slot menjadi Boolean pada slot hasil.
+fungsi dp_nilai_benar_slot(slot, slot_hasil) {
+    dp_panggil_bantu("nilai_benar", [slot], slot_hasil)
+    kembali kosong
+}
+
+// Ekspresi yang hasilnya pasti Boolean: perbandingan,
+// dan/atau/bukan, literal benar/salah, intrinsik Boolean,
+// dan helper Bantu yang mengembalikan Boolean. Syarat
+// seperti ini tidak boleh lewat nilai_benar, karena
+// nilai_benar sendiri memakai jika; tanpa jalur ini
+// syarat di dalam nilai_benar berputar rekursif.
+isi DP_HELPER_BOOL = {
+    "nilai_benar": benar, "adalah_teks": benar,
+    "adalah_angka": benar, "adalah_bool": benar,
+    "adalah_daftar": benar, "adalah_kamus": benar,
+    "sama_nilai": benar, "tidak_sama_nilai": benar,
+    "lt_nilai": benar, "le_nilai": benar,
+    "gt_nilai": benar, "ge_nilai": benar
+}
+
+fungsi dp_sudah_bool(e) {
+    isi jenis = e[0]
+    jika jenis == "benar" atau jenis == "salah" atau
+            jenis == "dan" atau jenis == "atau" atau
+            jenis == "bukan" {
+        kembali benar
+    }
+    jika jenis == "bin" dan (e[1] == "==" atau
+            e[1] == "!=" atau e[1] == "<" atau
+            e[1] == "<=" atau e[1] == ">" atau
+            e[1] == ">=") {
+        kembali benar
+    }
+    jika jenis == "panggil" dan (e[1] == "dex_instanceof" atau
+            e[1] == "dex_identik" atau
+            e[1] == "dex_angka_sama" atau
+            ada(DP_HELPER_BOOL, e[1])) {
+        kembali benar
+    }
+    kembali salah
+}
+
+// Nilai kebenaran ekspresi menjadi Boolean pada slot.
+fungsi dp_nilai_benar_ekspresi(e, slot) {
+    jika dp_sudah_bool(e) {
+        dp_ekspresi(e, slot)
+    } kalau tidak {
+        dp_ekspresi(e, slot + 1)
+        dp_nilai_benar_slot(slot + 1, slot)
+    }
+    kembali kosong
+}
+
+// Hitung lokal: parameter, isi, variabel untuk beserta
+// dua slot tersembunyi, tangkap, dan lokal tersirat dari
+// penugasan nama yang tidak dinyatakan.
+fungsi dp_hitung_lokal(parameter, badan) {
+    isi dinyatakan = {}
+    untuk p dalam parameter {
+        dinyatakan[p] = benar
+    }
+    isi hitung = panjang(parameter) +
+        dp_hitung_lokal_blok(badan, dinyatakan)
+    isi tersirat = {}
+    dp_kumpulkan_tersirat(badan, dinyatakan, tersirat)
+    kembali hitung + panjang(kunci(tersirat))
+}
+
+fungsi dp_hitung_lokal_blok(pernyataan, dinyatakan) {
+    isi hitung = 0
+    untuk p dalam pernyataan {
+        hitung = hitung + dp_hitung_lokal_satu(p,
+            dinyatakan)
+    }
+    kembali hitung
+}
+
+fungsi dp_hitung_lokal_satu(p, dinyatakan) {
+    isi jenis = p[0]
+    jika jenis == "isi" {
+        dinyatakan[p[1]] = benar
+        kembali 1
+    }
+    jika jenis == "jika" {
+        isi hitung = dp_hitung_lokal_blok(p[2], dinyatakan)
+        jika p[3] != kosong {
+            hitung = hitung +
+                dp_hitung_lokal_blok(p[3], dinyatakan)
+        }
+        kembali hitung
+    }
+    jika jenis == "selama" atau jenis == "blok" {
+        jika jenis == "selama" {
+            kembali dp_hitung_lokal_blok(p[2], dinyatakan)
+        }
+        kembali dp_hitung_lokal_blok(p[1], dinyatakan)
+    }
+    jika jenis == "untuk" {
+        dinyatakan[p[1]] = benar
+        kembali 3 + dp_hitung_lokal_blok(p[3], dinyatakan)
+    }
+    jika jenis == "coba" {
+        dinyatakan[p[2]] = benar
+        kembali 1 + dp_hitung_lokal_blok(p[1], dinyatakan) +
+            dp_hitung_lokal_blok(p[3], dinyatakan)
+    }
+    kembali 0
+}
+
+fungsi dp_kumpulkan_tersirat(pernyataan, dinyatakan,
+        tersirat) {
+    untuk p dalam pernyataan {
+        isi jenis = p[0]
+        jika jenis == "tugas" dan p[1][0] == "var" {
+            isi nama = p[1][1]
+            jika bukan ada(dinyatakan, nama) dan
+                    bukan ada(DP_GLOBAL_KINI, nama) {
+                tersirat[nama] = benar
+            }
+        }
+        jika jenis == "jika" {
+            dp_kumpulkan_tersirat(p[2], dinyatakan, tersirat)
+            jika p[3] != kosong {
+                dp_kumpulkan_tersirat(p[3], dinyatakan,
+                    tersirat)
+            }
+        }
+        jika jenis == "selama" {
+            dp_kumpulkan_tersirat(p[2], dinyatakan, tersirat)
+        }
+        jika jenis == "blok" {
+            dp_kumpulkan_tersirat(p[1], dinyatakan, tersirat)
+        }
+        jika jenis == "untuk" {
+            dp_kumpulkan_tersirat(p[3], dinyatakan, tersirat)
+        }
+        jika jenis == "coba" {
+            dp_kumpulkan_tersirat(p[1], dinyatakan, tersirat)
+            dp_kumpulkan_tersirat(p[3], dinyatakan, tersirat)
+        }
+    }
+    kembali kosong
+}
+
+// Kode satu fungsi: prolog frame, badan, kembali kosong.
+fungsi dp_kode_fungsi(nama, parameter, badan, adalah_awal) {
+    DP_INSTRUKSI = []
+    DP_COBA = []
+    DP_LINGKUP = []
+    DP_SLOT_BERIKUT = 0
+    DP_SLOT_MAKS = 0
+    DP_LABEL_BERIKUT = 0
+    DP_KELUAR_MAKS = 0
+    DP_DALAM_AWAL = adalah_awal
+    DP_NAMA_FUNGSI_KINI = nama
+    DP_TEMP = dp_hitung_lokal(parameter, badan)
+    dp_dorong_lingkup()
+    isi slot_param = []
+    untuk p dalam parameter {
+        isi slot = dp_nyatakan(p)
+        tambah(slot_param, slot)
+    }
+    // Lokal tersirat di lingkup fungsi.
+    isi dinyatakan = {}
+    untuk p dalam parameter {
+        dinyatakan[p] = benar
+    }
+    dp_hitung_lokal_blok(badan, dinyatakan)
+    isi tersirat = {}
+    dp_kumpulkan_tersirat(badan, dinyatakan, tersirat)
+    untuk nama_tersirat dalam tersirat {
+        isi lingkup = DP_LINGKUP[0]
+        lingkup[nama_tersirat] = dp_slot_baru()
+    }
+    dp_pernyataan_blok(badan, salah)
+    dp_konst_kosong_slot(DP_TEMP)
+    dp_ambil_slot(DP_TEMP, DP_R_TMP)
+    dp_pancar(["return-object", DP_R_TMP])
+    // Prolog disisipkan di depan sesudah ukuran frame tahu.
+    isi ukuran_frame = DP_SLOT_MAKS
+    jika ukuran_frame < DP_TEMP + 1 {
+        ukuran_frame = DP_TEMP + 1
+    }
+    isi prolog = [
+        ["const/16", DP_R_INT, ukuran_frame],
+        ["new-array", DP_R_FRAME, DP_R_INT,
+         "[Ljava/lang/Object;"]
+    ]
+    isi jumlah_register = DP_R_ARG + DP_ARG_MAKS +
+        panjang(parameter)
+    isi reg_param = jumlah_register - panjang(parameter)
+    isi i = 0
+    selama i < panjang(parameter) {
+        tambah(prolog, ["const/16", DP_R_INT2,
+            slot_param[i]])
+        tambah(prolog, ["aput-object", reg_param + i,
+            DP_R_FRAME, DP_R_INT2])
+        i = i + 1
+    }
+    // Register sesaat diinisialisasi agar jenisnya tetap
+    // sama pada setiap gabungan cabang untuk verifier.
+    tambah(prolog, ["const/4", DP_R_TMP, 0])
+    tambah(prolog, ["const/4", DP_R_TMP2, 0])
+    tambah(prolog, ["const/16", DP_R_INT, 0])
+    tambah(prolog, ["const-wide", DP_R_WIDE, 0, 0])
+    tambah(prolog, ["const/4", DP_R_EXC, 0])
+    tambah(prolog, ["const/16", DP_R_INT2, 0])
+    isi instruksi = []
+    untuk ins dalam prolog {
+        tambah(instruksi, ins)
+    }
+    untuk ins dalam DP_INSTRUKSI {
+        tambah(instruksi, ins)
+    }
+    isi kode = dex_kode(jumlah_register,
+        panjang(parameter), DP_KELUAR_MAKS, instruksi)
+    kode["coba"] = DP_COBA
+    kembali kode
+}
+
+fungsi dp_pernyataan_blok(pernyataan, lingkup_baru) {
+    jika lingkup_baru {
+        dp_dorong_lingkup()
+    }
+    untuk p dalam pernyataan {
+        dp_pernyataan(p)
+    }
+    jika lingkup_baru {
+        dp_lepas_lingkup()
+    }
+    kembali kosong
+}
+
+fungsi dp_simpan_variabel(nama, slot_nilai, baris) {
+    isi slot = dp_cari_lokal(nama)
+    jika slot >= 0 {
+        dp_ambil_slot(slot_nilai, DP_R_TMP)
+        dp_simpan_slot(slot, DP_R_TMP)
+        kembali kosong
+    }
+    jika ada(DP_GLOBAL_KINI, nama) {
+        dp_ambil_slot(slot_nilai, DP_R_TMP)
+        dp_pancar(["sput-object", DP_R_TMP,
+            [DP_DESC_KINI, nama, "Ljava/lang/Object;"]])
+        kembali kosong
+    }
+    dp_galat("variabel '" + nama + "' tidak dikenal pada " +
+        "backend DEX", baris)
+    kembali kosong
+}
+
+// Panjang nilai di slot sumber ke slot hasil: jalur cepat
+// teks/daftar/kamus, selain itu bawaan panjang.
+fungsi dp_panjang_slot(slot_sumber, slot_hasil) {
+    isi label_daftar = dp_label_baru()
+    isi label_kamus = dp_label_baru()
+    isi label_lambat = dp_label_baru()
+    isi label_akhir = dp_label_baru()
+    dp_ambil_slot(slot_sumber, DP_R_TMP)
+    dp_pancar(["instance-of", DP_R_INT, DP_R_TMP,
+        DP_DESC_TEKS])
+    dp_pancar(["if-eqz", DP_R_INT, label_daftar])
+    dp_pancar(["check-cast", DP_R_TMP, DP_DESC_TEKS])
+    dp_pancar(["iget-object", DP_R_TMP2, DP_R_TMP,
+        [DP_DESC_TEKS, "b", "[B"]])
+    dp_pancar(["array-length", DP_R_INT, DP_R_TMP2])
+    dp_bungkus_int_slot("I", slot_hasil)
+    dp_pancar(["goto/32", label_akhir])
+    dp_pancar(["label", label_daftar])
+    dp_ambil_slot(slot_sumber, DP_R_TMP)
+    dp_pancar(["instance-of", DP_R_INT, DP_R_TMP,
+        "Ljava/util/ArrayList;"])
+    dp_pancar(["if-eqz", DP_R_INT, label_kamus])
+    dp_ambil_slot(slot_sumber, DP_R_ARG)
+    dp_invoke("invoke-virtual",
+        ["Ljava/util/ArrayList;", "size", "I", []],
+        [DP_R_ARG])
+    dp_pancar(["move-result", DP_R_INT])
+    dp_bungkus_int_slot("I", slot_hasil)
+    dp_pancar(["goto/32", label_akhir])
+    dp_pancar(["label", label_kamus])
+    dp_ambil_slot(slot_sumber, DP_R_TMP)
+    dp_pancar(["instance-of", DP_R_INT, DP_R_TMP,
+        "Ljava/util/LinkedHashMap;"])
+    dp_pancar(["if-eqz", DP_R_INT, label_lambat])
+    dp_ambil_slot(slot_sumber, DP_R_ARG)
+    dp_invoke("invoke-virtual",
+        ["Ljava/util/LinkedHashMap;", "size", "I", []],
+        [DP_R_ARG])
+    dp_pancar(["move-result", DP_R_INT])
+    dp_bungkus_int_slot("I", slot_hasil)
+    dp_pancar(["goto/32", label_akhir])
+    dp_pancar(["label", label_lambat])
+    dp_panggil_bawaan_dari_slot("panjang",
+        [slot_sumber], slot_hasil)
+    dp_pancar(["label", label_akhir])
+    kembali kosong
+}
+
+fungsi dp_pernyataan(p) {
+    isi jenis = p[0]
+    jika jenis == "isi" {
+        jika p[2] == kosong {
+            dp_konst_kosong_slot(DP_TEMP)
+        } kalau tidak {
+            dp_ekspresi(p[2], DP_TEMP)
+        }
+        jika DP_DALAM_AWAL dan panjang(DP_LINGKUP) == 1 {
+            DP_GLOBAL_KINI[p[1]] = benar
+            dp_ambil_slot(DP_TEMP, DP_R_TMP)
+            dp_pancar(["sput-object", DP_R_TMP,
+                [DP_DESC_KINI, p[1], "Ljava/lang/Object;"]])
+        } kalau tidak {
+            isi slot = dp_nyatakan(p[1])
+            dp_ambil_slot(DP_TEMP, DP_R_TMP)
+            dp_simpan_slot(slot, DP_R_TMP)
+        }
+        kembali kosong
+    }
+    jika jenis == "fungsi" {
+        dp_galat("fungsi bersarang '" + p[1] +
+            "' tidak didukung backend DEX; subset backend " +
+            "hanya fungsi tingkat atas dan global", p[4])
+    }
+    jika jenis == "kelas" {
+        dp_galat("kelas '" + p[1] +
+            "' tidak didukung backend DEX; subset backend " +
+            "hanya fungsi tingkat atas dan global", p[4])
+    }
+    jika jenis == "tugas" {
+        isi target = p[1]
+        jika target[0] == "var" {
+            dp_ekspresi(p[2], DP_TEMP)
+            dp_simpan_variabel(target[1], DP_TEMP, p[3])
+        } kalau tidak jika target[0] == "titik" {
+            dp_ekspresi(target[1], DP_TEMP)
+            dp_ekspresi(p[2], DP_TEMP + 1)
+            dp_konst_teks_slot(DP_TEMP + 2, target[2])
+            dp_panggil_bantu("atur_atribut_nilai",
+                [DP_TEMP, DP_TEMP + 2, DP_TEMP + 1],
+                DP_TEMP + 3)
+        } kalau tidak {
+            dp_ekspresi(target[1], DP_TEMP)
+            dp_ekspresi(target[2], DP_TEMP + 1)
+            dp_ekspresi(p[2], DP_TEMP + 2)
+            dp_panggil_bantu("atur_indeks_nilai",
+                [DP_TEMP, DP_TEMP + 1, DP_TEMP + 2],
+                DP_TEMP + 3)
+        }
+        kembali kosong
+    }
+    jika jenis == "ekspr" {
+        dp_ekspresi(p[1], DP_TEMP)
+        kembali kosong
+    }
+    jika jenis == "blok" {
+        dp_pernyataan_blok(p[1], benar)
+        kembali kosong
+    }
+    jika jenis == "jika" {
+        dp_nilai_benar_ekspresi(p[1], DP_TEMP + 1)
+        dp_ambil_slot(DP_TEMP + 1, DP_R_TMP)
+        // Boolean ke bilangan bulat untuk cabang.
+        dp_pancar(["check-cast", DP_R_TMP,
+            "Ljava/lang/Boolean;"])
+        dp_invoke("invoke-virtual",
+            ["Ljava/lang/Boolean;", "booleanValue", "Z",
+             []], [DP_R_TMP])
+        dp_pancar(["move-result", DP_R_INT])
+        isi label_salah = dp_label_baru()
+        isi label_akhir = dp_label_baru()
+        dp_lompat_jika_salah(DP_R_INT, label_salah)
+        dp_pernyataan_blok(p[2], benar)
+        dp_pancar(["goto/32", label_akhir])
+        dp_pancar(["label", label_salah])
+        jika p[3] != kosong {
+            dp_pernyataan_blok(p[3], benar)
+        }
+        dp_pancar(["label", label_akhir])
+        kembali kosong
+    }
+    jika jenis == "selama" {
+        isi label_mulai = dp_label_baru()
+        isi label_akhir = dp_label_baru()
+        dp_pancar(["label", label_mulai])
+        dp_nilai_benar_ekspresi(p[1], DP_TEMP + 1)
+        dp_ambil_slot(DP_TEMP + 1, DP_R_TMP)
+        dp_pancar(["check-cast", DP_R_TMP,
+            "Ljava/lang/Boolean;"])
+        dp_invoke("invoke-virtual",
+            ["Ljava/lang/Boolean;", "booleanValue", "Z",
+             []], [DP_R_TMP])
+        dp_pancar(["move-result", DP_R_INT])
+        dp_lompat_jika_salah(DP_R_INT, label_akhir)
+        dp_pernyataan_blok(p[2], benar)
+        dp_pancar(["goto/32", label_mulai])
+        dp_pancar(["label", label_akhir])
+        kembali kosong
+    }
+    jika jenis == "untuk" {
+        dp_dorong_lingkup()
+        isi slot_iter = dp_slot_baru()
+        isi slot_indeks = dp_slot_baru()
+        isi slot_var = dp_nyatakan(p[1])
+        dp_ekspresi(p[2], DP_TEMP)
+        dp_ambil_slot(DP_TEMP, DP_R_TMP)
+        dp_simpan_slot(slot_iter, DP_R_TMP)
+        dp_konst_angka_slot(slot_indeks, 0)
+        dp_konst_angka_slot(DP_TEMP + 3, 1)
+        isi label_mulai = dp_label_baru()
+        isi label_akhir = dp_label_baru()
+        dp_pancar(["label", label_mulai])
+        // panjang(iter) lewat bawaan yang dikemas.
+        dp_panjang_slot(slot_iter, DP_TEMP + 1)
+        dp_konversi_ke_reg(slot_indeks, "D", DP_R_WIDE)
+        dp_konversi_ke_reg(DP_TEMP + 1, "D", DP_R_ARG)
+        dp_pancar(["cmpg-double", DP_R_INT, DP_R_WIDE,
+            DP_R_ARG])
+        dp_pancar(["if-gez", DP_R_INT, label_akhir])
+        dp_panggil_bantu("indeks_nilai",
+            [slot_iter, slot_indeks], slot_var)
+        dp_pernyataan_blok(p[3], benar)
+        dp_konversi_ke_reg(slot_indeks, "D", DP_R_WIDE)
+        dp_pancar(["const-wide", DP_R_ARG, 0, 1072693248])
+        dp_pancar(["add-double", DP_R_WIDE, DP_R_WIDE,
+            DP_R_ARG])
+        dp_bungkus_double_slot(slot_indeks)
+        dp_pancar(["goto/32", label_mulai])
+        dp_pancar(["label", label_akhir])
+        dp_lepas_lingkup()
+        kembali kosong
+    }
+    jika jenis == "coba" {
+        isi label_awal = dp_label_baru()
+        isi label_akhir_coba = dp_label_baru()
+        isi label_penangkap = dp_label_baru()
+        isi label_selesai = dp_label_baru()
+        dp_pancar(["label", label_awal])
+        dp_pancar(["nop"])
+        dp_pernyataan_blok(p[1], benar)
+        dp_pancar(["label", label_akhir_coba])
+        dp_pancar(["goto/32", label_selesai])
+        dp_pancar(["label", label_penangkap])
+        dp_pancar(["move-exception", DP_R_EXC])
+        dp_dorong_lingkup()
+        isi slot_tangkap = dp_nyatakan(p[2])
+        dp_pancar(["instance-of", DP_R_INT, DP_R_EXC,
+            DP_DESC_LEMPAR])
+        isi label_bukan_lempar = dp_label_baru()
+        isi label_simpan = dp_label_baru()
+        dp_lompat_jika_salah(DP_R_INT, label_bukan_lempar)
+        dp_pancar(["iget-object", DP_R_TMP, DP_R_EXC,
+            [DP_DESC_LEMPAR, "nilai", "Ljava/lang/Object;"]])
+        dp_pancar(["goto/32", label_simpan])
+        dp_pancar(["label", label_bukan_lempar])
+        dp_pancar(["move-object", DP_R_TMP, DP_R_EXC])
+        dp_pancar(["label", label_simpan])
+        dp_simpan_slot(slot_tangkap, DP_R_TMP)
+        dp_pernyataan_blok(p[3], benar)
+        dp_lepas_lingkup()
+        dp_pancar(["label", label_selesai])
+        tambah(DP_COBA, [label_awal, label_akhir_coba,
+            label_penangkap, "Ljava/lang/Exception;"])
+        kembali kosong
+    }
+    jika jenis == "lempar" {
+        dp_ekspresi(p[1], DP_TEMP)
+        dp_ambil_slot(DP_TEMP, DP_R_TMP)
+        dp_pancar(["new-instance", DP_R_TMP2, DP_DESC_LEMPAR])
+        dp_invoke("invoke-direct",
+            [DP_DESC_LEMPAR, "<init>", "V",
+             ["Ljava/lang/Object;"]], [DP_R_TMP2, DP_R_TMP])
+        dp_pancar(["throw", DP_R_TMP2])
+        kembali kosong
+    }
+    jika jenis == "kembali" {
+        jika p[1] == kosong {
+            dp_konst_kosong_slot(DP_TEMP)
+        } kalau tidak {
+            dp_ekspresi(p[1], DP_TEMP)
+        }
+        dp_ambil_slot(DP_TEMP, DP_R_TMP)
+        dp_pancar(["return-object", DP_R_TMP])
+        kembali kosong
+    }
+    dp_galat("pernyataan tidak dikenal backend DEX: " +
+        jenis, p[panjang(p) - 1])
+    kembali kosong
+}
+
+// Panggil fungsi bawaan dengan argumen yang sudah ada di
+// slot; argumen dikemas menjadi ArrayList nilai, bentuk
+// yang dibaca helper arg_* di runtime-dex.
+fungsi dp_panggil_bawaan_dari_slot(nama, slot_arg,
+        slot_hasil) {
+    dp_pancar(["new-instance", DP_R_TMP,
+        "Ljava/util/ArrayList;"])
+    dp_invoke("invoke-direct",
+        ["Ljava/util/ArrayList;", "<init>", "V", []],
+        [DP_R_TMP])
+    dp_simpan_slot(slot_hasil, DP_R_TMP)
+    isi i = 0
+    selama i < panjang(slot_arg) {
+        dp_ambil_slot(slot_hasil, DP_R_TMP)
+        dp_ambil_slot(slot_arg[i], DP_R_TMP2)
+        dp_invoke("invoke-virtual",
+            ["Ljava/util/ArrayList;", "add", "Z",
+             ["Ljava/lang/Object;"]],
+            [DP_R_TMP, DP_R_TMP2])
+        i = i + 1
+    }
+    dp_ambil_slot(slot_hasil, DP_R_ARG)
+    dp_invoke("invoke-static",
+        [DP_DESC_BANTU, "bawaan_" + nama,
+         "Ljava/lang/Object;", ["Ljava/lang/Object;"]],
+        [DP_R_ARG])
+    dp_pancar(["move-result-object", DP_R_TMP])
+    dp_simpan_slot(slot_hasil, DP_R_TMP)
+    kembali kosong
+}

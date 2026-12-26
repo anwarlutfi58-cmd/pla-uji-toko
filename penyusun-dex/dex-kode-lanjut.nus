@@ -23,6 +23,9 @@
 isi DEX_FORMAT_LANJUT = {
     "move": [1, "12x"], "move-wide": [4, "12x"],
     "move-object": [7, "12x"],
+    "move/from16": [2, "22x"],
+    "move-wide/from16": [5, "22x"],
+    "move-object/from16": [8, "22x"],
     "move-result-wide": [11, "11x"],
     "move-exception": [13, "11x"],
     "return-wide": [16, "11x"],
@@ -223,6 +226,9 @@ fungsi dex_kodekan_lanjut(ins, tabel, posisi_label, letak) {
     }
     jika format == "23x" {
         kembali [op + ins[1] * 256, ins[2] + ins[3] * 256]
+    }
+    jika format == "22x" {
+        kembali [op + ins[1] * 256, ins[2]]
     }
     jika format == "22t" {
         isi geser = dex_geser_label(posisi_label, ins[3],

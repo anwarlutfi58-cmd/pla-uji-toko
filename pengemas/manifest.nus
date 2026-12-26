@@ -4,6 +4,10 @@
 // izin minimal toko, queries paket katalog, MainActivity
 // satu-satunya yang diekspor, penerima status tidak diekspor,
 // allowBackup=false, usesCleartextTraffic=false.
+// Mode tanpa pustaka asli: komponen dan 7 izin sama persis,
+// hanya extractNativeLibs dibuang (atribut dan namanya di
+// kolam teks/peta sumber daya); useEmbeddedDex tidak pernah
+// ditulis di kedua mode karena DEX selalu di luar pustaka.
 
 isi NS_ANDROID = "http://schemas.android.com/apk/res/android"
 
@@ -137,14 +141,35 @@ fungsi elemen_nama(nama_elemen, nilai_nama) {
     akhir_elemen(nama_elemen)
 }
 
+// Mode lama (dengan pustaka asli): keluaran tidak berubah.
 fungsi buat_manifest_toko(paket, label, versi_code, versi_nama) {
+    kembali buat_manifest_toko_dalam(paket, label,
+        versi_code, versi_nama, benar)
+}
+
+// Mode tanpa pustaka asli (tanpa .so di APK).
+fungsi buat_manifest_toko_tanpa_asli(paket, label,
+        versi_code, versi_nama) {
+    kembali buat_manifest_toko_dalam(paket, label,
+        versi_code, versi_nama, salah)
+}
+
+fungsi buat_manifest_toko_dalam(paket, label, versi_code,
+        versi_nama, pakai_pustaka_asli) {
     kolam_daftar = []
     kolam_indeks = {}
     badan_manifest = []
     baris_manifest = 1
     // Nama atribut di awal kolam untuk peta sumber daya.
+    // Tanpa pustaka asli, extractNativeLibs tidak dimasukkan
+    // sama sekali agar tidak ada sisa namanya di manifest.
+    isi daftar_id = []
     untuk pasangan dalam ID_ATRIBUT {
-        kolam_tambah(pasangan[0])
+        jika pakai_pustaka_asli atau
+                pasangan[0] != "extractNativeLibs" {
+            tambah(daftar_id, pasangan)
+            kolam_tambah(pasangan[0])
+        }
     }
     mulai_namespace()
     mulai_elemen("manifest", [
@@ -181,12 +206,18 @@ fungsi buat_manifest_toko(paket, label, versi_code, versi_nama) {
         elemen_nama("package", paket_satu)
     }
     akhir_elemen("queries")
-    mulai_elemen("application", [
-        ["label", JENIS_TEKS, label, benar],
-        ["extractNativeLibs", JENIS_BENAR_SALAH, benar, benar],
-        ["allowBackup", JENIS_BENAR_SALAH, salah, benar],
-        ["usesCleartextTraffic", JENIS_BENAR_SALAH, salah, benar]
-    ])
+    isi atribut_aplikasi = [
+        ["label", JENIS_TEKS, label, benar]
+    ]
+    jika pakai_pustaka_asli {
+        tambah(atribut_aplikasi,
+            ["extractNativeLibs", JENIS_BENAR_SALAH, benar, benar])
+    }
+    tambah(atribut_aplikasi,
+        ["allowBackup", JENIS_BENAR_SALAH, salah, benar])
+    tambah(atribut_aplikasi,
+        ["usesCleartextTraffic", JENIS_BENAR_SALAH, salah, benar])
+    mulai_elemen("application", atribut_aplikasi)
     // configChanges: orientation | screenSize | keyboardHidden
     mulai_elemen("activity", [
         ["name", JENIS_TEKS, paket + ".MainActivity", benar],
@@ -215,8 +246,8 @@ fungsi buat_manifest_toko(paket, label, versi_code, versi_nama) {
     isi badan = gabung_teks(badan_manifest, "")
     isi kolam = bangun_kolam_teks()
     isi peta_bagian = [u16le(384) + u16le(8) +
-        u32le(8 + 4 * panjang(ID_ATRIBUT))]
-    untuk pasangan dalam ID_ATRIBUT {
+        u32le(8 + 4 * panjang(daftar_id))]
+    untuk pasangan dalam daftar_id {
         tambah(peta_bagian, u32le(pasangan[1]))
     }
     isi peta = gabung_teks(peta_bagian, "")

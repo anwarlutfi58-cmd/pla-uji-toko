@@ -1,0 +1,132 @@
+// Backend Nusantara ke DEX Bahasa Nusantara sendiri,
+// tahap 3 runtime PlaUjiToko: program Nusantara subset
+// (fungsi tingkat atas dan global) menjadi DEX dengan
+// kelas Program, Bantu, Teks, dan Lempar pada paket
+// aplikasi; fungsi luar kelas Jembatan disediakan
+// pemanggil. Mode toko lama di penyusun-dex.nus tidak
+// berubah.
+//
+// Antarmuka: utama() membaca "dex-program-masuk.txt" di
+// folder kerja:
+//   baris 1: paket aplikasi, mis. id.pla.ujitoko
+//   baris 2: jalur berkas keluaran .dex
+//   baris berikutnya:
+//     unit NamaKelas jalur_sumber basis
+//       satu baris per berkas sumber unit; unit yang sama
+//       boleh diulang untuk menambah sumber berurutan;
+//       basis "-" berarti folder berkas sumber itu
+//     luar nama jumlah_parameter
+//       fungsi luar kelas Jembatan, mis. mentah_abi 0
+//     kelas_android
+//       tambah 12 kelas Android jb_kelas_android(paket)
+//       (MainActivity, PenerimaAksi, pendengar, Runnable)
+//       ke DEX yang sama; tanpa baris ini keluaran lama
+//       tidak berubah.
+// Kesalahan dicetak jelas lalu dilempar.
+
+masukkan "../penyusun/teks-bantu.nus"
+masukkan "../penyusun/lexer.nus"
+masukkan "../penyusun/parser.nus"
+masukkan "../penyusun/modul.nus"
+masukkan "../penyusun/tulis-bytecode.nus"
+masukkan "../pengemas/byte.nus"
+masukkan "dex-byte.nus"
+masukkan "dex-hash.nus"
+masukkan "dex-kode.nus"
+masukkan "dex-kode-lanjut.nus"
+masukkan "dex-tabel.nus"
+masukkan "dex-bangun.nus"
+masukkan "dex-program-model.nus"
+masukkan "dex-program-kode.nus"
+masukkan "dex-program-ekspresi.nus"
+masukkan "dex-program-intrinsik.nus"
+masukkan "../jembatan-dex/kelas-android.nus"
+
+fungsi jalankan_backend_dex() {
+    jika bukan ada_berkas("dex-program-masuk.txt") {
+        lempar "berkas dex-program-masuk.txt tidak " +
+            "ditemukan di folder kerja"
+    }
+    isi baris = pisah_baris(
+        baca_berkas("dex-program-masuk.txt"))
+    jika panjang(baris) < 2 {
+        lempar "dex-program-masuk.txt harus berisi paket " +
+            "dan jalur keluaran pada dua baris pertama"
+    }
+    isi paket = pangkas_spasi(baris[0])
+    isi keluaran = pangkas_spasi(baris[1])
+    isi daftar_unit = []
+    isi indeks_unit = {}
+    isi daftar_luar = []
+    isi pakai_kelas_android = salah
+    isi i = 2
+    selama i < panjang(baris) {
+        isi teks_baris = pangkas_spasi(baris[i])
+        jika panjang(teks_baris) > 0 dan
+                huruf_pada(teks_baris, 0) != "#" {
+            isi bagian = pisah_teks(teks_baris, " ")
+            jika bagian[0] == "unit" {
+                jika panjang(bagian) < 4 {
+                    lempar "baris unit harus: unit " +
+                        "NamaKelas jalur_sumber basis"
+                }
+                isi nama_kelas = bagian[1]
+                isi jalur = bagian[2]
+                isi basis = bagian[3]
+                jika basis == "-" {
+                    basis = folder_dari(jalur)
+                }
+                jika bukan ada(indeks_unit, nama_kelas) {
+                    indeks_unit[nama_kelas] =
+                        panjang(daftar_unit)
+                    tambah(daftar_unit, [nama_kelas, []])
+                }
+                tambah(daftar_unit[indeks_unit[nama_kelas]][1],
+                    [jalur, basis])
+            } kalau tidak jika bagian[0] == "luar" {
+                jika panjang(bagian) < 3 {
+                    lempar "baris luar harus: luar nama " +
+                        "jumlah_parameter"
+                }
+                tambah(daftar_luar,
+                    [bagian[1], angka(bagian[2])])
+            } kalau tidak jika bagian[0] == "kelas_android" {
+                pakai_kelas_android = benar
+            } kalau tidak {
+                lempar "baris konfigurasi backend DEX " +
+                    "tidak dikenal: " + teks_baris
+            }
+        }
+        i = i + 1
+    }
+    isi daftar_kelas = dex_program_daftar_kelas(paket,
+        daftar_unit, daftar_luar)
+    jika pakai_kelas_android {
+        untuk kelas_android dalam jb_kelas_android(paket) {
+            tambah(daftar_kelas, kelas_android)
+        }
+    }
+    dex_program_statistik_kelas(daftar_kelas)
+    isi data = dex_bangun(daftar_kelas)
+    jika bukan tulis_berkas(keluaran, data) {
+        lempar "gagal menulis DEX keluaran: " + keluaran
+    }
+    cetak("Backend DEX Nusantara selesai: " + keluaran +
+        " (" + teks(panjang(data)) + " byte, " +
+        teks(DP_STATISTIK["kelas"]) + " kelas, " +
+        teks(DP_STATISTIK["metode"]) + " metode, " +
+        teks(DP_STATISTIK["fungsi"]) + " fungsi, " +
+        teks(DP_STATISTIK["global"]) + " global)")
+    kembali kosong
+}
+
+fungsi utama() {
+    siapkan_peta_byte()
+    coba {
+        jalankan_backend_dex()
+    } tangkap galat {
+        cetak("Galat backend DEX: " + format_galat(galat))
+        lempar galat
+    }
+    kembali kosong
+}

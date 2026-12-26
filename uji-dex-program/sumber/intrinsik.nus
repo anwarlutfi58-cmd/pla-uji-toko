@@ -1,0 +1,78 @@
+// Uji intrinsik dex_* backend: hanya bisa dikompilasi
+// backend DEX, keluaran harapan ditulis di harness.
+
+isi penampung = "awal"
+
+fungsi utama() {
+    isi sb = dex_baru("Ljava/lang/StringBuilder;", [])
+    dex_panggil(sb, "Ljava/lang/StringBuilder;", "append",
+        "Ljava/lang/StringBuilder;",
+        ["Ljava/lang/String;"], dex_teks_java("halo"))
+    dex_panggil(sb, "Ljava/lang/StringBuilder;", "append",
+        "Ljava/lang/StringBuilder;", ["I"], 42)
+    dex_panggil(sb, "Ljava/lang/StringBuilder;", "append",
+        "Ljava/lang/StringBuilder;", ["Z"], benar)
+    dex_panggil(sb, "Ljava/lang/StringBuilder;", "append",
+        "Ljava/lang/StringBuilder;", ["J"], 123456789)
+    dex_panggil(sb, "Ljava/lang/StringBuilder;", "append",
+        "Ljava/lang/StringBuilder;", ["F"], 1.5)
+    isi teks_sb = dex_panggil(sb,
+        "Ljava/lang/StringBuilder;", "toString",
+        "Ljava/lang/String;", [])
+    cetak(dex_dari_java(teks_sb))
+    cetak(dex_panggil(teks_sb, "Ljava/lang/String;",
+        "length", "I", []))
+    cetak(dex_statis("Ljava/lang/Math;", "max", "D",
+        ["D", "D"], 3, 7))
+    cetak(dex_statis("Ljava/lang/Integer;", "parseInt",
+        "I", ["Ljava/lang/String;"], dex_teks_java("123")))
+    isi byte_objek = dex_statis("Ljava/lang/Byte;",
+        "valueOf", "Ljava/lang/Byte;", ["B"], 65)
+    cetak(dex_panggil(byte_objek, "Ljava/lang/Byte;",
+        "byteValue", "B", []))
+    isi short_objek = dex_statis("Ljava/lang/Short;",
+        "valueOf", "Ljava/lang/Short;", ["S"], 300)
+    cetak(dex_panggil(short_objek, "Ljava/lang/Short;",
+        "shortValue", "S", []))
+    isi char_objek = dex_statis("Ljava/lang/Character;",
+        "valueOf", "Ljava/lang/Character;", ["C"], 90)
+    cetak(dex_panggil(char_objek, "Ljava/lang/Character;",
+        "charValue", "C", []))
+    isi teks_nilai = "abc"
+    isi arr_byte = dex_field(teks_nilai, "L{paket}/Teks;",
+        "b", "[B")
+    cetak(dex_larik_panjang(arr_byte),
+          dex_larik_ambil(arr_byte, 1, "B"))
+    dex_atur_field(teks_nilai, "L{paket}/Teks;", "b",
+        "[B", dex_larik_baru("[B", 2))
+    cetak(panjang(teks_nilai))
+    cetak(dex_sfield("Ljava/lang/Boolean;", "TRUE",
+        "Ljava/lang/Boolean;"))
+    dex_atur_sfield("L{paket}/Program;", "penampung",
+        "Ljava/lang/Object;", "diubah")
+    cetak(penampung)
+    cetak(dex_instanceof("teks", "L{paket}/Teks;"),
+          dex_instanceof(3, "Ljava/lang/Double;"),
+          dex_instanceof(kosong, "Ljava/lang/Object;"))
+    cetak(dex_cast("tetap", "L{paket}/Teks;"),
+          dex_cast(kosong, "Ljava/lang/String;") == kosong)
+    isi arr_int = dex_larik_baru("[I", 3)
+    dex_larik_atur(arr_int, 0, 10, "I")
+    dex_larik_atur(arr_int, 1, 20, "I")
+    cetak(dex_larik_panjang(arr_int),
+          dex_larik_ambil(arr_int, 0, "I") +
+          dex_larik_ambil(arr_int, 1, "I"))
+    isi arr_objek = dex_larik_baru(
+        "[Ljava/lang/Object;", 2)
+    dex_larik_atur(arr_objek, 0, "satu",
+        "Ljava/lang/Object;")
+    cetak(dex_larik_ambil(arr_objek, 0,
+        "Ljava/lang/Object;"))
+    isi daftar = dex_baru("Ljava/util/ArrayList;", [])
+    dex_panggil(daftar, "Ljava/util/ArrayList;", "add",
+        "Z", ["Ljava/lang/Object;"], "isi")
+    cetak(dex_panggil(daftar, "Ljava/util/ArrayList;",
+        "clear", "V", []))
+    cetak(dex_kosong() == kosong)
+    kembali 0
+}

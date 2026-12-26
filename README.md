@@ -5,7 +5,7 @@ resmi dan tidak masuk katalog PLA Store.
 
 Dibangun dengan Bahasa Nusantara jalur pertama (zip
 21 Desember 2026): penyusun dan pengemas APK Bahasa Nusantara
-sendiri, runtime C asli. Mesin toko di `jalur_toko.h`:
+sendiri. Mesin toko Bahasa Nusantara di `mesin-toko/`:
 pasang APK satu pencet dengan verifikasi sidik jari kunci
 PLA resmi, baca versi terpasang, lepas/buka aplikasi,
 unduhan persen + Batal + lanjut sesudah putus, notifikasi
@@ -20,8 +20,8 @@ berkas-berkas pendek per bagian di folder `toko/`
 sama persis uji-v0.2.
 
 APK uji ada di artefak build terbaru (menu Unduh APK
-terbaru), Release prerelease `uji-v0.6`, dan berkas
-`PlaUjiToko-uji-v0.6.apk` di repo ini. PLA Store resmi
+terbaru), Release prerelease `uji-v0.7`, dan berkas
+`PlaUjiToko-uji-v0.7.apk` di repo ini. PLA Store resmi
 tidak berubah sebelum hasil uji di HP dinyatakan beres.
 
 Uji-v0.4 dibangun memakai penyusun Bahasa Nusantara
@@ -40,3 +40,18 @@ media generik dibuang dari APK; yang disisakan hanya
 kebutuhan toko. APK menyusut 1.062.318 -> 550.238
 byte, bytecode toko identik uji-v0.5, tampilan sama
 persis, izin manifest tetap 7 seperlunya.
+
+Uji-v0.7 tanpa runtime C sama sekali: runtime, mesin
+toko, dan jembatan Android semuanya Bahasa Nusantara
+yang dikompilasi backend sendiri (`penyusun-dex/`,
+`runtime-dex/`, `jembatan-dex/`) menjadi satu DEX
+1.052.044 byte, 16 kelas, 367 metode, dikemas pengemas
+Nusantara mode tanpa pustaka asli. APK 1.075.118 byte
+tanpa `.so`, bytecode toko dan tampilan tidak berubah,
+izin tetap 7, tanda tangan v1+v2 kunci PLA resmi.
+Dibangun `bangun-dex-apk.py` lalu
+`bangun-pengemas-nusantara.py 7 0.7-uji
+--tanpa-pustaka-asli --dex dist/classes-ujitoko-tanpa-c.dex`.
+Bukti dan sisa risiko HP ada di
+`LAPORAN-RUNTIME-NUSANTARA.md`. Belum selesai sebelum
+diuji di HP dan dinyatakan beres.

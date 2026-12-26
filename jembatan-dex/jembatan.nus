@@ -1,0 +1,18 @@
+// Jembatan Android Bahasa Nusantara PlaUjiToko, tahap 3
+// APK tanpa C. Urutan masukkan berkas pendek per bagian.
+// Program APK memasukkan berkas ini sesudah
+// runtime-nusantara (byte, nilai, json, bawaan, muat, vm,
+// opcode, opcode-lanjut) dan mesin-toko. Berkas
+// kelas-android.nus tidak dimasukkan di sini; berkas itu
+// dipakai penyusun DEX saat membangun APK.
+masukkan "keadaan.nus"
+masukkan "huruf.nus"
+masukkan "layar.nus"
+masukkan "tombol.nus"
+masukkan "paket.nus"
+masukkan "lepas-pasang.nus"
+masukkan "internet.nus"
+masukkan "unduhan.nus"
+masukkan "notifikasi.nus"
+masukkan "aktivitas.nus"
+masukkan "intent.nus"

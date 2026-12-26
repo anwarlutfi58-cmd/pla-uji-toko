@@ -1,0 +1,175 @@
+// Bagian: layar dan gambar. Model sama seperti runtime
+// C mode toko: program menggambar ke permukaan sendiri,
+// tombol dicatat tiap gambar untuk disinkronkan menjadi
+// Button Android asli transparan. Di sini permukaan
+// digambar dulu ke Bitmap seukuran SurfaceView, lalu
+// Bitmap ditempel ke kanvas permukaan sekali jalan;
+// huruf tetap pola piksel 5x7 sendiri.
+
+fungsi mentah_layar_lebar() {
+    jika JB_LEBAR > 0 { kembali JB_LEBAR }
+    kembali 1080
+}
+
+fungsi mentah_layar_tinggi() {
+    jika JB_TINGGI > 0 { kembali JB_TINGGI }
+    kembali 2400
+}
+
+fungsi jb_atur_cat(r, g, b) {
+    dex_panggil(JB_CAT, "Landroid/graphics/Paint;",
+        "setColor", "V", ["I"], jb_warna(r, g, b))
+    kembali kosong
+}
+
+fungsi mentah_gambar_latar(r, g, b) {
+    jika JB_KANVAS == kosong { kembali kosong }
+    coba {
+        dex_panggil(JB_KANVAS, "Landroid/graphics/Canvas;",
+            "drawColor", "V", ["I"], jb_warna(r, g, b))
+    } tangkap galat {
+        r = r
+    }
+    kembali kosong
+}
+
+fungsi mentah_gambar_kotak(x, y, l, t, r, g, b) {
+    jika JB_KANVAS == kosong { kembali kosong }
+    coba {
+        jb_atur_cat(r, g, b)
+        dex_panggil(JB_KANVAS, "Landroid/graphics/Canvas;",
+            "drawRect", "V",
+            ["F", "F", "F", "F", "Landroid/graphics/Paint;"],
+            x, y, x + l, y + t, JB_CAT)
+    } tangkap galat {
+        x = x
+    }
+    kembali kosong
+}
+
+fungsi mentah_gambar_kotak_bulat(x, y, l, t,
+        radius, r, g, b) {
+    jika JB_KANVAS == kosong { kembali kosong }
+    jika bukan (l > 0) atau bukan (t > 0) {
+        kembali kosong
+    }
+    isi rad = radius
+    jika rad > l / 2 { rad = l / 2 }
+    jika rad > t / 2 { rad = t / 2 }
+    jika rad < 0 { rad = 0 }
+    coba {
+        jb_atur_cat(r, g, b)
+        dex_panggil(JB_KOTAK_RECTF,
+            "Landroid/graphics/RectF;", "set", "V",
+            ["F", "F", "F", "F"], x, y, x + l, y + t)
+        dex_panggil(JB_KANVAS, "Landroid/graphics/Canvas;",
+            "drawRoundRect", "V",
+            ["Landroid/graphics/RectF;", "F", "F",
+                "Landroid/graphics/Paint;"],
+            JB_KOTAK_RECTF, rad, rad, JB_CAT)
+    } tangkap galat {
+        x = x
+    }
+    kembali kosong
+}
+
+fungsi mentah_gambar_teks(x, y, ukuran, teks_gambar,
+        r, g, b) {
+    jika JB_KANVAS == kosong { kembali kosong }
+    isi skala = ukuran / 10
+    jika bukan (skala >= 1) { skala = 1 }
+    jika skala > 64 { skala = 64 }
+    isi kursor = x
+    isi yy = y
+    coba {
+        jb_atur_cat(r, g, b)
+        isi i = 0
+        selama i < panjang(teks_gambar) {
+            isi kode = kode_byte(potong_teks(teks_gambar, i,
+                i + 1))
+            jika kode == 10 {
+                kursor = x
+                yy = yy + ukuran * 0.85
+            } kalau tidak {
+                jb_gambar_huruf(kursor, yy, skala,
+                    jb_pola_huruf(kode))
+                kursor = kursor + 6 * skala
+            }
+            i = i + 1
+        }
+    } tangkap galat {
+        x = x
+    }
+    kembali kosong
+}
+
+// Catat tombol frame ini; disahkan sesudah gambar selesai
+// agar daftar setengah jadi tidak dibaca sinkronisasi.
+// Batas dibulatkan berbasis tepi kanan dan bawah supaya
+// tombol bersebelahan tidak menyisakan celah sentuh.
+fungsi mentah_catat_tombol(x, y, l, t, label) {
+    jika panjang(JB_ELEMEN_BARU) >= 64 { kembali kosong }
+    jika bukan (l > 0) atau bukan (t > 0) {
+        kembali kosong
+    }
+    isi xx = jb_int(x)
+    isi yy = jb_int(y)
+    isi ll = jb_bulat(x + l) - xx
+    isi tt = jb_bulat(y + t) - yy
+    tambah(JB_ELEMEN_BARU,
+        [xx, yy, ll, tt, jb_potong_byte(label, 127)])
+    kembali kosong
+}
+
+fungsi mentah_catat_status(teks_status) {
+    JB_STATUS_AKSES = jb_potong_byte(teks_status, 639)
+    kembali kosong
+}
+
+// Siapkan Bitmap dan kanvas seukuran permukaan. Dipanggil
+// dalam kunci dari gambar ulang; ukuran berubah membuat
+// Bitmap baru, ukuran sama memakai yang lama.
+fungsi jb_siapkan_kanvas(lebar, tinggi) {
+    jika lebar <= 0 atau tinggi <= 0 { kembali salah }
+    jika JB_BITMAP != kosong dan JB_LEBAR == lebar dan
+            JB_TINGGI == tinggi dan JB_KANVAS != kosong {
+        kembali benar
+    }
+    isi bitmap = kosong
+    coba {
+        isi config = dex_sfield(
+            "Landroid/graphics/Bitmap$Config;", "ARGB_8888",
+            "Landroid/graphics/Bitmap$Config;")
+        bitmap = dex_statis("Landroid/graphics/Bitmap;",
+            "createBitmap", "Landroid/graphics/Bitmap;",
+            ["I", "I", "Landroid/graphics/Bitmap$Config;"],
+            lebar, tinggi, config)
+    } tangkap galat {
+        bitmap = kosong
+    }
+    jika bitmap == kosong { kembali salah }
+    JB_BITMAP = bitmap
+    JB_LEBAR = lebar
+    JB_TINGGI = tinggi
+    coba {
+        JB_KANVAS = dex_baru("Landroid/graphics/Canvas;",
+            ["Landroid/graphics/Bitmap;"], JB_BITMAP)
+        jika JB_CAT == kosong {
+            JB_CAT = dex_baru("Landroid/graphics/Paint;",
+                ["I"], 1)
+            isi gaya = dex_sfield(
+                "Landroid/graphics/Paint$Style;", "FILL",
+                "Landroid/graphics/Paint$Style;")
+            dex_panggil(JB_CAT, "Landroid/graphics/Paint;",
+                "setStyle", "V",
+                ["Landroid/graphics/Paint$Style;"], gaya)
+        }
+        jika JB_KOTAK_RECTF == kosong {
+            JB_KOTAK_RECTF = dex_baru(
+                "Landroid/graphics/RectF;", [])
+        }
+    } tangkap galat {
+        JB_KANVAS = kosong
+    }
+    kembali JB_KANVAS != kosong
+}

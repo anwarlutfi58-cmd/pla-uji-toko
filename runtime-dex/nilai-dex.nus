@@ -1,0 +1,325 @@
+// Runtime DEX Bahasa Nusantara sendiri, tahap 3 PlaUjiToko.
+// Bagian: nilai. Perwakilan nilai sama seperti yang
+// disepakati backend Nusantara ke DEX: angka Double,
+// benar/salah Boolean, teks kelas Teks berisi byte[] dengan
+// semantik byte persis VM C, daftar ArrayList, kamus
+// LinkedHashMap berkunci String presisi byte, kosong null.
+// Berkas ini ditulis Bahasa Nusantara dan dikompilasi
+// backend yang sama menjadi kelas Bantu; panggilan Java
+// hanya lewat intrinsik dex_* yang disediakan backend.
+// Deskriptor "L{paket}/Teks;" diganti backend dengan paket
+// aplikasi yang dipilih pemanggil.
+
+fungsi adalah_teks(v) {
+    kembali dex_instanceof(v, "L{paket}/Teks;")
+}
+
+fungsi adalah_angka(v) {
+    kembali dex_instanceof(v, "Ljava/lang/Double;")
+}
+
+fungsi adalah_bool(v) {
+    kembali dex_instanceof(v, "Ljava/lang/Boolean;")
+}
+
+fungsi adalah_daftar(v) {
+    kembali dex_instanceof(v, "Ljava/util/ArrayList;")
+}
+
+fungsi adalah_kamus(v) {
+    kembali dex_instanceof(v, "Ljava/util/LinkedHashMap;")
+}
+
+// Byte mentah dari nilai teks; nilai lain diubah jadi teks
+// dulu persis arg_teks VM C.
+fungsi byte_dari_nilai(v) {
+    jika adalah_teks(v) {
+        kembali dex_field(v, "L{paket}/Teks;", "b", "[B")
+    }
+    isi t = teks_dari_nilai(v)
+    kembali dex_field(t, "L{paket}/Teks;", "b", "[B")
+}
+
+fungsi teks_dari_byte(arr) {
+    kembali dex_baru("L{paket}/Teks;", ["[B"], arr)
+}
+
+// Teks Nusantara (byte UTF-8) menjadi String Java.
+fungsi teks_java(v) {
+    kembali dex_baru("Ljava/lang/String;",
+        ["[B", "Ljava/lang/String;"], byte_dari_nilai(v),
+        dex_teks_java("UTF-8"))
+}
+
+// String Java menjadi teks Nusantara (byte UTF-8).
+fungsi dari_java(s) {
+    jika s == kosong {
+        kembali teks_dari_byte(dex_larik_baru("[B", 0))
+    }
+    isi arr = dex_panggil(s, "Ljava/lang/String;",
+        "getBytes", "[B", ["Ljava/lang/String;"],
+        dex_teks_java("UTF-8"))
+    kembali teks_dari_byte(arr)
+}
+
+// Kunci kamus: String yang tiap karakternya satu byte
+// (ISO-8859-1), jadi kunci byte apa pun termasuk byte nol
+// dan byte bukan UTF-8 tetap presisi dan urutan sisip
+// LinkedHashMap sama seperti kamus VM C.
+fungsi kunci_string(v) {
+    kembali dex_baru("Ljava/lang/String;",
+        ["[B", "Ljava/lang/String;"], byte_dari_nilai(v),
+        dex_teks_java("ISO-8859-1"))
+}
+
+fungsi teks_dari_kunci(s) {
+    isi arr = dex_panggil(s, "Ljava/lang/String;",
+        "getBytes", "[B", ["Ljava/lang/String;"],
+        dex_teks_java("ISO-8859-1"))
+    kembali teks_dari_byte(arr)
+}
+
+fungsi ke_angka(v) {
+    jika adalah_angka(v) {
+        kembali v
+    }
+    jika adalah_bool(v) {
+        isi b = dex_panggil(v, "Ljava/lang/Boolean;",
+            "booleanValue", "Z", [])
+        jika b {
+            kembali 1
+        }
+        kembali 0
+    }
+    jika adalah_teks(v) {
+        kembali urai_angka(v)
+    }
+    kembali 0
+}
+
+fungsi nilai_benar(v) {
+    jika v == kosong {
+        kembali salah
+    }
+    jika adalah_bool(v) {
+        kembali dex_panggil(v, "Ljava/lang/Boolean;",
+            "booleanValue", "Z", [])
+    }
+    jika adalah_angka(v) {
+        kembali bukan dex_angka_sama(v, 0)
+    }
+    kembali benar
+}
+
+// Panjang byte teks nilai (sesudah diubah jadi teks).
+fungsi panjang_byte_nilai(v) {
+    kembali dex_larik_panjang(byte_dari_nilai(v))
+}
+
+fungsi byte_pada_nilai(v, i) {
+    isi arr = byte_dari_nilai(v)
+    isi b = dex_larik_ambil(arr, i, "B")
+    jika b < 0 {
+        b = b + 256
+    }
+    kembali b
+}
+
+// strcmp C persis: banding byte tak bertanda, berhenti di
+// byte nol atau akhir teks. Hasil -1, 0, atau 1.
+fungsi strcmp_byte(a, b) {
+    isi arr_a = byte_dari_nilai(a)
+    isi arr_b = byte_dari_nilai(b)
+    isi na = dex_larik_panjang(arr_a)
+    isi nb = dex_larik_panjang(arr_b)
+    isi i = 0
+    selama benar {
+        isi ca = 0
+        isi cb = 0
+        jika i < na {
+            ca = dex_larik_ambil(arr_a, i, "B")
+            jika ca < 0 {
+                ca = ca + 256
+            }
+        }
+        jika i < nb {
+            cb = dex_larik_ambil(arr_b, i, "B")
+            jika cb < 0 {
+                cb = cb + 256
+            }
+        }
+        jika ca != cb {
+            jika ca < cb {
+                kembali -1
+            }
+            kembali 1
+        }
+        jika ca == 0 {
+            kembali 0
+        }
+        i = i + 1
+    }
+    kembali 0
+}
+
+fungsi sama_nilai(a, b) {
+    jika a == kosong atau b == kosong {
+        kembali a == kosong dan b == kosong
+    }
+    jika adalah_angka(a) dan adalah_angka(b) {
+        kembali dex_angka_sama(a, b)
+    }
+    jika adalah_bool(a) dan adalah_bool(b) {
+        isi ba = dex_panggil(a, "Ljava/lang/Boolean;",
+            "booleanValue", "Z", [])
+        isi bb = dex_panggil(b, "Ljava/lang/Boolean;",
+            "booleanValue", "Z", [])
+        jika ba {
+            kembali bb
+        }
+        kembali bukan bb
+    }
+    jika adalah_teks(a) dan adalah_teks(b) {
+        jika panjang_byte_nilai(a) != panjang_byte_nilai(b) {
+            kembali salah
+        }
+        kembali strcmp_byte(a, b) == 0
+    }
+    // Jenis berbeda tidak pernah sama (benar == 1 salah);
+    // daftar/kamus/objek lain menurut identitas.
+    jika adalah_angka(a) atau adalah_bool(a) atau
+            adalah_teks(a) atau adalah_angka(b) atau
+            adalah_bool(b) atau adalah_teks(b) {
+        kembali salah
+    }
+    kembali dex_identik(a, b)
+}
+
+// Gabung dua teks byte menjadi teks baru.
+fungsi gabung_byte(a, b) {
+    isi arr_a = byte_dari_nilai(a)
+    isi arr_b = byte_dari_nilai(b)
+    isi na = dex_larik_panjang(arr_a)
+    isi nb = dex_larik_panjang(arr_b)
+    isi hasil = dex_larik_baru("[B", na + nb)
+    dex_statis("Ljava/lang/System;", "arraycopy", "V",
+        ["Ljava/lang/Object;", "I", "Ljava/lang/Object;",
+         "I", "I"], arr_a, 0, hasil, 0, na)
+    dex_statis("Ljava/lang/System;", "arraycopy", "V",
+        ["Ljava/lang/Object;", "I", "Ljava/lang/Object;",
+         "I", "I"], arr_b, 0, hasil, na, nb)
+    kembali teks_dari_byte(hasil)
+}
+
+fungsi tambah_nilai(a, b) {
+    jika adalah_teks(a) atau adalah_teks(b) {
+        kembali gabung_byte(teks_dari_nilai(a),
+            teks_dari_nilai(b))
+    }
+    jika adalah_daftar(a) dan adalah_daftar(b) {
+        isi hasil = dex_baru("Ljava/util/ArrayList;", [])
+        isi i = 0
+        isi na = dex_panggil(a, "Ljava/util/ArrayList;",
+            "size", "I", [])
+        selama i < na {
+            dex_panggil(hasil, "Ljava/util/ArrayList;",
+                "add", "Z", ["Ljava/lang/Object;"],
+                dex_panggil(a, "Ljava/util/ArrayList;",
+                    "get", "Ljava/lang/Object;", ["I"], i))
+            i = i + 1
+        }
+        isi j = 0
+        isi nb = dex_panggil(b, "Ljava/util/ArrayList;",
+            "size", "I", [])
+        selama j < nb {
+            dex_panggil(hasil, "Ljava/util/ArrayList;",
+                "add", "Z", ["Ljava/lang/Object;"],
+                dex_panggil(b, "Ljava/util/ArrayList;",
+                    "get", "Ljava/lang/Object;", ["I"], j))
+            j = j + 1
+        }
+        kembali hasil
+    }
+    kembali dex_angka_tambah(ke_angka(a), ke_angka(b))
+}
+
+fungsi kurang_nilai(a, b) {
+    kembali dex_angka_kurang(ke_angka(a), ke_angka(b))
+}
+
+fungsi kali_nilai(a, b) {
+    kembali dex_angka_kali(ke_angka(a), ke_angka(b))
+}
+
+fungsi bagi_nilai(a, b) {
+    isi y = ke_angka(b)
+    jika dex_angka_sama(y, 0) {
+        lempar "pembagian dengan nol"
+    }
+    kembali dex_angka_bagi(ke_angka(a), y)
+}
+
+fungsi modulo_nilai(a, b) {
+    isi y = ke_angka(b)
+    jika dex_angka_sama(y, 0) {
+        lempar "modulo dengan nol"
+    }
+    kembali dex_angka_modulo(ke_angka(a), y)
+}
+
+fungsi neg_nilai(a) {
+    kembali dex_angka_neg(ke_angka(a))
+}
+
+fungsi bukan_nilai(a) {
+    kembali bukan nilai_benar(a)
+}
+
+// Banding untuk < <= > >=: teks lawan teks menurut strcmp,
+// selain itu angka; NaN membuat semua banding salah,
+// ditandai hasil kosong dari dex_angka_banding.
+fungsi banding_nilai(a, b) {
+    jika adalah_teks(a) dan adalah_teks(b) {
+        kembali strcmp_byte(a, b)
+    }
+    kembali dex_angka_banding(ke_angka(a), ke_angka(b))
+}
+
+// Hasil banding -1, 0, atau 1 dibandingkan dengan
+// dex_angka_sama, bukan operator <, karena operator itu
+// sendiri memanggil lt_nilai dan akan berputar rekursif.
+fungsi lt_nilai(a, b) {
+    isi c = banding_nilai(a, b)
+    jika c == kosong {
+        kembali salah
+    }
+    kembali dex_angka_sama(c, -1)
+}
+
+fungsi le_nilai(a, b) {
+    isi c = banding_nilai(a, b)
+    jika c == kosong {
+        kembali salah
+    }
+    kembali dex_angka_sama(c, -1) atau dex_angka_sama(c, 0)
+}
+
+fungsi gt_nilai(a, b) {
+    isi c = banding_nilai(a, b)
+    jika c == kosong {
+        kembali salah
+    }
+    kembali dex_angka_sama(c, 1)
+}
+
+fungsi ge_nilai(a, b) {
+    isi c = banding_nilai(a, b)
+    jika c == kosong {
+        kembali salah
+    }
+    kembali dex_angka_sama(c, 1) atau dex_angka_sama(c, 0)
+}
+
+fungsi tidak_sama_nilai(a, b) {
+    kembali bukan sama_nilai(a, b)
+}

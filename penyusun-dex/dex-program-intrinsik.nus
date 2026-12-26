@@ -1,0 +1,689 @@
+// Backend Nusantara ke DEX.
+// Bagian: intrinsik dex_* untuk runtime-dex. Antarmuka:
+//   dex_baru(kelas, [param...], arg...)
+//   dex_panggil(obj, kelas, nama, kembali, [param...],
+//       arg...)
+//   dex_statis(kelas, nama, kembali, [param...], arg...)
+//   dex_field(obj, kelas, nama, jenis)
+//   dex_atur_field(obj, kelas, nama, jenis, nilai)
+//   dex_sfield(kelas, nama, jenis)
+//   dex_atur_sfield(kelas, nama, jenis, nilai)
+//   dex_instanceof(obj, kelas)
+//   dex_cast(obj, kelas)
+//   dex_larik_baru(deskriptor_larik, ukuran)
+//   dex_larik_panjang(arr)
+//   dex_larik_ambil(arr, indeks, jenis_elemen)
+//   dex_larik_atur(arr, indeks, nilai, jenis_elemen)
+//   dex_kosong()
+//   dex_teks_java(teks) dan dex_dari_java(String)
+// Kelas, nama, kembali, jenis, dan daftar param harus
+// literal teks; "{paket}" di deskriptor diganti jalur
+// paket aplikasi. Argumen primitif dikonversi dari nilai
+// Nusantara menurut deskriptor (angka lewat ke_angka,
+// benar/salah lewat nilai_benar) dan hasil primitif
+// dibungkus kembali: angka Double, Z Boolean, V kosong.
+// Hasil rujukan diteruskan apa adanya, misalnya String
+// atau byte[] untuk diolah runtime-dex sendiri.
+// Tambahan internal untuk helper nilai: dex_angka_tambah,
+// dex_angka_kurang, dex_angka_kali, dex_angka_bagi,
+// dex_angka_modulo, dex_angka_neg, dex_angka_sama,
+// dex_angka_banding, dan dex_identik.
+
+isi DP_ANTARMUKA_JAVA = {
+    "Ljava/util/List;": benar, "Ljava/util/Map;": benar,
+    "Ljava/util/Set;": benar,
+    "Ljava/util/Collection;": benar,
+    "Ljava/util/Iterator;": benar,
+    "Ljava/util/Iterable;": benar,
+    "Ljava/lang/CharSequence;": benar,
+    "Ljava/lang/Comparable;": benar,
+    "Ljava/io/Closeable;": benar
+}
+
+fungsi dp_literal_teks(e, keterangan, baris) {
+    jika e[0] != "teks" {
+        dp_galat(keterangan + " intrinsik dex_* harus " +
+            "literal teks", baris)
+    }
+    kembali ganti_teks(e[1], "{paket}", DP_JALUR_PAKET)
+}
+
+fungsi dp_literal_daftar_teks(e, baris) {
+    jika e[0] != "daftar" {
+        dp_galat("daftar parameter intrinsik dex_* harus " +
+            "daftar literal teks", baris)
+    }
+    isi hasil = []
+    untuk butir dalam e[1] {
+        tambah(hasil, dp_literal_teks(butir,
+            "parameter", baris))
+    }
+    kembali hasil
+}
+
+fungsi dp_jenis_primitif(deskriptor) {
+    kembali mengandung("VZBCSIJFD", deskriptor) dan
+        panjang(deskriptor) == 1
+}
+
+fungsi dp_kata_deskriptor(deskriptor) {
+    jika deskriptor == "D" atau deskriptor == "J" {
+        kembali 2
+    }
+    kembali 1
+}
+
+// DP_R_TMP berisi Double yang sudah diperiksa; ubah ke
+// register primitif menurut deskriptor, kembalikan kata.
+fungsi dp_double_ke_reg(deskriptor, reg) {
+    jika deskriptor == "D" {
+        dp_invoke("invoke-virtual",
+            ["Ljava/lang/Double;", "doubleValue", "D", []],
+            [DP_R_TMP])
+        dp_pancar(["move-result-wide", reg])
+        kembali 2
+    }
+    jika deskriptor == "J" {
+        dp_invoke("invoke-virtual",
+            ["Ljava/lang/Double;", "longValue", "J", []],
+            [DP_R_TMP])
+        dp_pancar(["move-result-wide", reg])
+        kembali 2
+    }
+    isi nama_metode = "intValue"
+    isi kembali_jenis = "I"
+    jika deskriptor == "F" {
+        nama_metode = "floatValue"
+        kembali_jenis = "F"
+    }
+    dp_invoke("invoke-virtual",
+        ["Ljava/lang/Double;", nama_metode, kembali_jenis,
+         []], [DP_R_TMP])
+    jika deskriptor == "B" atau deskriptor == "S" atau
+            deskriptor == "C" {
+        dp_pancar(["move-result", DP_R_INT])
+        isi nama_ubah = "int-to-byte"
+        jika deskriptor == "S" {
+            nama_ubah = "int-to-short"
+        }
+        jika deskriptor == "C" {
+            nama_ubah = "int-to-char"
+        }
+        dp_pancar([nama_ubah, DP_R_INT, DP_R_INT])
+        jika reg != DP_R_INT {
+            dp_pancar(["move/from16", reg, DP_R_INT])
+        }
+        kembali 1
+    }
+    dp_pancar(["move-result", reg])
+    kembali 1
+}
+
+// Konversi nilai Nusantara di slot menjadi register Java
+// menurut deskriptor; kembalikan jumlah kata register.
+// Jalur cepat: nilai yang sudah Boolean/Double langsung
+// dibuka tanpa memanggil nilai_benar/ke_angka Bantu;
+// nilai lain lewat helper itu persis seperti sebelumnya.
+fungsi dp_konversi_ke_reg(slot, deskriptor, reg) {
+    jika bukan dp_jenis_primitif(deskriptor) {
+        dp_ambil_slot(slot, reg)
+        kembali 1
+    }
+    jika deskriptor == "Z" {
+        isi label_lambat = dp_label_baru()
+        isi label_akhir = dp_label_baru()
+        dp_ambil_slot(slot, DP_R_TMP)
+        dp_pancar(["instance-of", DP_R_INT, DP_R_TMP,
+            "Ljava/lang/Boolean;"])
+        dp_pancar(["if-eqz", DP_R_INT, label_lambat])
+        dp_pancar(["check-cast", DP_R_TMP,
+            "Ljava/lang/Boolean;"])
+        dp_invoke("invoke-virtual",
+            ["Ljava/lang/Boolean;", "booleanValue", "Z",
+             []], [DP_R_TMP])
+        dp_pancar(["move-result", reg])
+        dp_pancar(["goto/32", label_akhir])
+        dp_pancar(["label", label_lambat])
+        dp_panggil_bantu("nilai_benar", [slot], slot)
+        dp_ambil_slot(slot, DP_R_TMP)
+        dp_pancar(["check-cast", DP_R_TMP,
+            "Ljava/lang/Boolean;"])
+        dp_invoke("invoke-virtual",
+            ["Ljava/lang/Boolean;", "booleanValue", "Z",
+             []], [DP_R_TMP])
+        dp_pancar(["move-result", reg])
+        dp_pancar(["label", label_akhir])
+        kembali 1
+    }
+    isi label_lambat = dp_label_baru()
+    isi label_akhir = dp_label_baru()
+    dp_ambil_slot(slot, DP_R_TMP)
+    dp_pancar(["instance-of", DP_R_INT, DP_R_TMP,
+        "Ljava/lang/Double;"])
+    dp_pancar(["if-eqz", DP_R_INT, label_lambat])
+    dp_pancar(["check-cast", DP_R_TMP,
+        "Ljava/lang/Double;"])
+    isi kata = dp_double_ke_reg(deskriptor, reg)
+    dp_pancar(["goto/32", label_akhir])
+    dp_pancar(["label", label_lambat])
+    // Angka: ke_angka memberi Double, lalu metode nilai
+    // primitif Double memotong seperti cast Java.
+    dp_panggil_bantu("ke_angka", [slot], slot)
+    dp_ambil_slot(slot, DP_R_TMP)
+    dp_pancar(["check-cast", DP_R_TMP,
+        "Ljava/lang/Double;"])
+    kata = dp_double_ke_reg(deskriptor, reg)
+    dp_pancar(["label", label_akhir])
+    kembali kata
+}
+
+// Bungkus hasil invoke yang baru selesai menurut jenis
+// kembali ke slot hasil.
+fungsi dp_ambil_hasil(deskriptor, slot) {
+    jika deskriptor == "V" {
+        dp_konst_kosong_slot(slot)
+        kembali kosong
+    }
+    jika bukan dp_jenis_primitif(deskriptor) {
+        dp_pancar(["move-result-object", DP_R_TMP])
+        dp_simpan_slot(slot, DP_R_TMP)
+        kembali kosong
+    }
+    jika deskriptor == "D" {
+        dp_pancar(["move-result-wide", DP_R_WIDE])
+        dp_bungkus_double_slot(slot)
+        kembali kosong
+    }
+    jika deskriptor == "J" {
+        dp_pancar(["move-result-wide", DP_R_WIDE])
+        dp_pancar(["long-to-double", DP_R_WIDE, DP_R_WIDE])
+        dp_bungkus_double_slot(slot)
+        kembali kosong
+    }
+    dp_pancar(["move-result", DP_R_INT])
+    dp_bungkus_int_slot(deskriptor, slot)
+    kembali kosong
+}
+
+fungsi dp_bungkus_double_slot(slot) {
+    dp_invoke("invoke-static",
+        ["Ljava/lang/Double;", "valueOf",
+         "Ljava/lang/Double;", ["D"]],
+        [DP_R_WIDE, DP_R_WIDE + 1])
+    dp_pancar(["move-result-object", DP_R_TMP])
+    dp_simpan_slot(slot, DP_R_TMP)
+    kembali kosong
+}
+
+// DP_R_INT berisi hasil primitif satu kata.
+fungsi dp_bungkus_int_slot(deskriptor, slot) {
+    jika deskriptor == "Z" {
+        dp_invoke("invoke-static",
+            ["Ljava/lang/Boolean;", "valueOf",
+             "Ljava/lang/Boolean;", ["Z"]], [DP_R_INT])
+        dp_pancar(["move-result-object", DP_R_TMP])
+        dp_simpan_slot(slot, DP_R_TMP)
+        kembali kosong
+    }
+    jika deskriptor == "F" {
+        dp_pancar(["float-to-double", DP_R_WIDE, DP_R_INT])
+    } kalau tidak {
+        dp_pancar(["int-to-double", DP_R_WIDE, DP_R_INT])
+    }
+    dp_bungkus_double_slot(slot)
+    kembali kosong
+}
+
+// Konversi argumen slot_arg menurut parameter mulai
+// register reg_awal; kembalikan daftar register kata.
+fungsi dp_konversi_argumen(slot_arg, parameter, reg_awal,
+        baris) {
+    jika panjang(slot_arg) != panjang(parameter) {
+        dp_galat("jumlah argumen intrinsik dex_* tidak " +
+            "sama dengan daftar parameternya", baris)
+    }
+    isi regs = []
+    isi reg = reg_awal
+    isi i = 0
+    selama i < panjang(parameter) {
+        jika reg + dp_kata_deskriptor(parameter[i]) >
+                DP_R_ARG + DP_ARG_MAKS - 3 {
+            dp_galat("argumen intrinsik dex_* terlalu " +
+                "banyak untuk daerah argumen backend DEX",
+                baris)
+        }
+        isi kata = dp_konversi_ke_reg(slot_arg[i],
+            parameter[i], reg)
+        isi j = 0
+        selama j < kata {
+            tambah(regs, reg + j)
+            j = j + 1
+        }
+        reg = reg + kata
+        i = i + 1
+    }
+    kembali regs
+}
+
+fungsi dp_intrinsik(nama, argumen, slot, baris) {
+    jika nama == "dex_kosong" {
+        dp_konst_kosong_slot(slot)
+        kembali kosong
+    }
+    jika nama == "dex_teks_java" dan
+            panjang(argumen) == 1 dan argumen[0][0] == "teks" {
+        // Literal langsung menjadi const-string. Jalur ini
+        // memutus lingkaran teks_dari_b64 -> dari_java ->
+        // dex_teks_java("UTF-8") yang literalnya sendiri
+        // akan memanggil teks_dari_b64 lagi.
+        dp_pancar(["const-string", DP_R_TMP, argumen[0][1]])
+        dp_simpan_slot(slot, DP_R_TMP)
+        kembali kosong
+    }
+    jika nama == "dex_teks_java" atau
+            nama == "dex_dari_java" {
+        isi slot_arg = dp_evaluasi_argumen(argumen, slot)
+        isi nama_bantu = "teks_java"
+        jika nama == "dex_dari_java" {
+            nama_bantu = "dari_java"
+        }
+        dp_panggil_bantu(nama_bantu, [slot_arg[0]], slot)
+        kembali kosong
+    }
+    jika nama == "dex_baru" {
+        isi deskriptor_kelas = dp_literal_teks(argumen[0], "kelas",
+            baris)
+        isi parameter = dp_literal_daftar_teks(argumen[1],
+            baris)
+        isi sisa = []
+        isi i = 2
+        selama i < panjang(argumen) {
+            tambah(sisa, argumen[i])
+            i = i + 1
+        }
+        isi slot_arg = dp_evaluasi_argumen(sisa, slot)
+        isi regs_arg = dp_konversi_argumen(slot_arg,
+            parameter, DP_R_ARG + 1, baris)
+        dp_pancar(["new-instance", DP_R_ARG, deskriptor_kelas])
+        isi regs = [DP_R_ARG]
+        untuk reg dalam regs_arg {
+            tambah(regs, reg)
+        }
+        dp_invoke("invoke-direct",
+            [deskriptor_kelas, "<init>", "V", parameter], regs)
+        dp_simpan_slot(slot, DP_R_ARG)
+        kembali kosong
+    }
+    jika nama == "dex_panggil" atau nama == "dex_statis" {
+        isi geser = 0
+        isi slot_obj = -1
+        jika nama == "dex_panggil" {
+            geser = 1
+        }
+        isi deskriptor_kelas = dp_literal_teks(argumen[geser],
+            "kelas", baris)
+        isi nama_metode = dp_literal_teks(
+            argumen[geser + 1], "nama metode", baris)
+        isi kembali_jenis = dp_literal_teks(
+            argumen[geser + 2], "jenis kembali", baris)
+        isi parameter = dp_literal_daftar_teks(
+            argumen[geser + 3], baris)
+        isi sisa = []
+        isi i = geser + 4
+        selama i < panjang(argumen) {
+            tambah(sisa, argumen[i])
+            i = i + 1
+        }
+        jika nama == "dex_panggil" {
+            dp_ekspresi(argumen[0], slot + 1)
+            slot_obj = slot + 1
+        }
+        isi slot_arg = []
+        i = 0
+        selama i < panjang(sisa) {
+            dp_ekspresi(sisa[i], slot + 2 + i)
+            tambah(slot_arg, slot + 2 + i)
+            i = i + 1
+        }
+        isi reg_awal = DP_R_ARG
+        jika nama == "dex_panggil" {
+            reg_awal = DP_R_ARG + 1
+        }
+        isi regs_arg = dp_konversi_argumen(slot_arg,
+            parameter, reg_awal, baris)
+        isi regs = []
+        jika nama == "dex_panggil" {
+            dp_ambil_slot(slot_obj, DP_R_ARG)
+            tambah(regs, DP_R_ARG)
+        }
+        untuk reg dalam regs_arg {
+            tambah(regs, reg)
+        }
+        isi jenis_invoke = "invoke-static"
+        jika nama == "dex_panggil" {
+            jenis_invoke = "invoke-virtual"
+            jika ada(DP_ANTARMUKA_JAVA, deskriptor_kelas) {
+                jenis_invoke = "invoke-interface"
+            }
+        }
+        dp_invoke(jenis_invoke,
+            [deskriptor_kelas, nama_metode, kembali_jenis, parameter],
+            regs)
+        dp_ambil_hasil(kembali_jenis, slot)
+        kembali kosong
+    }
+    jika nama == "dex_field" atau nama == "dex_sfield" {
+        isi geser = 0
+        jika nama == "dex_field" {
+            geser = 1
+            dp_ekspresi(argumen[0], slot + 1)
+        }
+        isi deskriptor_kelas = dp_literal_teks(argumen[geser],
+            "kelas", baris)
+        isi nama_field = dp_literal_teks(argumen[geser + 1],
+            "nama field", baris)
+        isi jenis_field = dp_literal_teks(
+            argumen[geser + 2], "jenis field", baris)
+        isi ref = [deskriptor_kelas, nama_field, jenis_field]
+        isi nama_op = dp_nama_ambil_field(nama, jenis_field)
+        jika nama == "dex_field" {
+            dp_ambil_slot(slot + 1, DP_R_TMP2)
+            dp_pancar([nama_op,
+                dp_reg_hasil_field(jenis_field), DP_R_TMP2,
+                ref])
+        } kalau tidak {
+            dp_pancar([nama_op,
+                dp_reg_hasil_field(jenis_field), ref])
+        }
+        dp_bungkus_reg_field(jenis_field, slot)
+        kembali kosong
+    }
+    jika nama == "dex_atur_field" atau
+            nama == "dex_atur_sfield" {
+        isi geser = 0
+        jika nama == "dex_atur_field" {
+            geser = 1
+            dp_ekspresi(argumen[0], slot + 1)
+        }
+        isi deskriptor_kelas = dp_literal_teks(argumen[geser],
+            "kelas", baris)
+        isi nama_field = dp_literal_teks(argumen[geser + 1],
+            "nama field", baris)
+        isi jenis_field = dp_literal_teks(
+            argumen[geser + 2], "jenis field", baris)
+        dp_ekspresi(argumen[geser + 3], slot + 2)
+        isi reg_nilai = dp_reg_hasil_field(jenis_field)
+        dp_konversi_ke_reg(slot + 2, jenis_field, reg_nilai)
+        isi ref = [deskriptor_kelas, nama_field, jenis_field]
+        isi nama_op = dp_nama_atur_field(nama, jenis_field)
+        jika nama == "dex_atur_field" {
+            dp_ambil_slot(slot + 1, DP_R_TMP2)
+            dp_pancar([nama_op, reg_nilai, DP_R_TMP2, ref])
+        } kalau tidak {
+            dp_pancar([nama_op, reg_nilai, ref])
+        }
+        dp_konst_kosong_slot(slot)
+        kembali kosong
+    }
+    jika nama == "dex_instanceof" {
+        dp_ekspresi(argumen[0], slot + 1)
+        isi deskriptor_kelas = dp_literal_teks(argumen[1], "kelas",
+            baris)
+        dp_ambil_slot(slot + 1, DP_R_TMP2)
+        dp_pancar(["instance-of", DP_R_INT, DP_R_TMP2,
+            deskriptor_kelas])
+        dp_bungkus_int_slot("Z", slot)
+        kembali kosong
+    }
+    jika nama == "dex_cast" {
+        dp_ekspresi(argumen[0], slot + 1)
+        isi deskriptor_kelas = dp_literal_teks(argumen[1], "kelas",
+            baris)
+        dp_ambil_slot(slot + 1, DP_R_TMP)
+        dp_pancar(["check-cast", DP_R_TMP, deskriptor_kelas])
+        dp_simpan_slot(slot, DP_R_TMP)
+        kembali kosong
+    }
+    jika nama == "dex_larik_baru" {
+        isi deskriptor = dp_literal_teks(argumen[0],
+            "deskriptor larik", baris)
+        dp_ekspresi(argumen[1], slot + 1)
+        dp_konversi_ke_reg(slot + 1, "I", DP_R_INT)
+        dp_pancar(["new-array", DP_R_TMP, DP_R_INT,
+            deskriptor])
+        dp_simpan_slot(slot, DP_R_TMP)
+        kembali kosong
+    }
+    jika nama == "dex_larik_panjang" {
+        dp_ekspresi(argumen[0], slot + 1)
+        dp_ambil_slot(slot + 1, DP_R_TMP2)
+        dp_pancar(["array-length", DP_R_INT, DP_R_TMP2])
+        dp_bungkus_int_slot("I", slot)
+        kembali kosong
+    }
+    jika nama == "dex_larik_ambil" {
+        dp_ekspresi(argumen[0], slot + 1)
+        dp_ekspresi(argumen[1], slot + 2)
+        isi jenis_elemen = dp_literal_teks(argumen[2],
+            "jenis elemen", baris)
+        dp_konversi_ke_reg(slot + 2, "I", DP_R_ARG + 4)
+        dp_ambil_slot(slot + 1, DP_R_TMP2)
+        dp_pancar([dp_nama_ambil_larik(jenis_elemen),
+            dp_reg_hasil_field(jenis_elemen), DP_R_TMP2,
+            DP_R_ARG + 4])
+        dp_bungkus_reg_field(jenis_elemen, slot)
+        kembali kosong
+    }
+    jika nama == "dex_larik_atur" {
+        dp_ekspresi(argumen[0], slot + 1)
+        dp_ekspresi(argumen[1], slot + 2)
+        dp_ekspresi(argumen[2], slot + 3)
+        isi jenis_elemen = dp_literal_teks(argumen[3],
+            "jenis elemen", baris)
+        dp_konversi_ke_reg(slot + 2, "I", DP_R_ARG + 4)
+        isi reg_nilai = dp_reg_hasil_field(jenis_elemen)
+        dp_konversi_ke_reg(slot + 3, jenis_elemen, reg_nilai)
+        dp_ambil_slot(slot + 1, DP_R_TMP2)
+        dp_pancar([dp_nama_atur_larik(jenis_elemen),
+            reg_nilai, DP_R_TMP2, DP_R_ARG + 4])
+        dp_konst_kosong_slot(slot)
+        kembali kosong
+    }
+    jika mulai_dengan(nama, "dex_angka_") atau
+            nama == "dex_identik" {
+        dp_intrinsik_angka(nama, argumen, slot, baris)
+        kembali kosong
+    }
+    dp_galat("intrinsik tidak dikenal backend DEX: " +
+        nama, baris)
+    kembali kosong
+}
+
+fungsi dp_reg_hasil_field(jenis_field) {
+    jika jenis_field == "D" atau jenis_field == "J" {
+        kembali DP_R_WIDE
+    }
+    jika dp_jenis_primitif(jenis_field) {
+        kembali DP_R_INT
+    }
+    kembali DP_R_TMP
+}
+
+fungsi dp_bungkus_reg_field(jenis_field, slot) {
+    jika jenis_field == "D" {
+        dp_bungkus_double_slot(slot)
+        kembali kosong
+    }
+    jika jenis_field == "J" {
+        dp_pancar(["long-to-double", DP_R_WIDE, DP_R_WIDE])
+        dp_bungkus_double_slot(slot)
+        kembali kosong
+    }
+    jika dp_jenis_primitif(jenis_field) {
+        dp_bungkus_int_slot(jenis_field, slot)
+        kembali kosong
+    }
+    dp_simpan_slot(slot, DP_R_TMP)
+    kembali kosong
+}
+
+fungsi dp_nama_ambil_field(nama, jenis_field) {
+    isi awalan = "sget"
+    jika nama == "dex_field" {
+        awalan = "iget"
+    }
+    kembali awalan + dp_akhiran_field(jenis_field)
+}
+
+fungsi dp_nama_atur_field(nama, jenis_field) {
+    isi awalan = "sput"
+    jika nama == "dex_atur_field" {
+        awalan = "iput"
+    }
+    kembali awalan + dp_akhiran_field(jenis_field)
+}
+
+fungsi dp_akhiran_field(jenis_field) {
+    jika jenis_field == "D" atau jenis_field == "J" {
+        kembali "-wide"
+    }
+    jika jenis_field == "Z" {
+        kembali "-boolean"
+    }
+    jika jenis_field == "B" {
+        kembali "-byte"
+    }
+    jika jenis_field == "S" {
+        kembali "-short"
+    }
+    jika jenis_field == "C" {
+        kembali "-char"
+    }
+    jika dp_jenis_primitif(jenis_field) {
+        kembali ""
+    }
+    kembali "-object"
+}
+
+fungsi dp_nama_ambil_larik(jenis_elemen) {
+    jika jenis_elemen == "D" atau jenis_elemen == "J" {
+        kembali "aget-wide"
+    }
+    jika jenis_elemen == "Z" {
+        kembali "aget-boolean"
+    }
+    jika jenis_elemen == "B" {
+        kembali "aget-byte"
+    }
+    jika jenis_elemen == "S" {
+        kembali "aget-short"
+    }
+    jika jenis_elemen == "C" {
+        kembali "aget-char"
+    }
+    jika dp_jenis_primitif(jenis_elemen) {
+        kembali "aget"
+    }
+    kembali "aget-object"
+}
+
+fungsi dp_nama_atur_larik(jenis_elemen) {
+    jika jenis_elemen == "D" atau jenis_elemen == "J" {
+        kembali "aput-wide"
+    }
+    jika jenis_elemen == "Z" {
+        kembali "aput-boolean"
+    }
+    jika jenis_elemen == "B" {
+        kembali "aput-byte"
+    }
+    jika jenis_elemen == "S" {
+        kembali "aput-short"
+    }
+    jika jenis_elemen == "C" {
+        kembali "aput-char"
+    }
+    jika dp_jenis_primitif(jenis_elemen) {
+        kembali "aput"
+    }
+    kembali "aput-object"
+}
+
+// Intrinsik angka internal helper nilai: aritmetika
+// double IEEE persis, tanpa berputar lewat helper nilai.
+fungsi dp_intrinsik_angka(nama, argumen, slot, baris) {
+    jika nama == "dex_identik" {
+        dp_ekspresi(argumen[0], slot + 1)
+        dp_ekspresi(argumen[1], slot + 2)
+        dp_ambil_slot(slot + 1, DP_R_TMP)
+        dp_ambil_slot(slot + 2, DP_R_TMP2)
+        isi label_benar = dp_label_baru()
+        isi label_akhir = dp_label_baru()
+        dp_pancar(["if-eq", DP_R_TMP, DP_R_TMP2,
+            label_benar])
+        dp_pancar(["const/16", DP_R_INT, 0])
+        dp_pancar(["goto/32", label_akhir])
+        dp_pancar(["label", label_benar])
+        dp_pancar(["const/16", DP_R_INT, 1])
+        dp_pancar(["label", label_akhir])
+        dp_bungkus_int_slot("Z", slot)
+        kembali kosong
+    }
+    dp_ekspresi(argumen[0], slot + 1)
+    jika nama == "dex_angka_neg" {
+        dp_konversi_ke_reg(slot + 1, "D", DP_R_WIDE)
+        dp_pancar(["neg-double", DP_R_WIDE, DP_R_WIDE])
+        dp_bungkus_double_slot(slot)
+        kembali kosong
+    }
+    dp_ekspresi(argumen[1], slot + 2)
+    dp_konversi_ke_reg(slot + 1, "D", DP_R_WIDE)
+    dp_konversi_ke_reg(slot + 2, "D", DP_R_ARG)
+    jika nama == "dex_angka_sama" {
+        dp_pancar(["cmpl-double", DP_R_INT, DP_R_WIDE,
+            DP_R_ARG])
+        isi label_benar = dp_label_baru()
+        isi label_akhir = dp_label_baru()
+        dp_lompat_jika_salah(DP_R_INT, label_benar)
+        dp_pancar(["const/16", DP_R_INT, 0])
+        dp_pancar(["goto/32", label_akhir])
+        dp_pancar(["label", label_benar])
+        dp_pancar(["const/16", DP_R_INT, 1])
+        dp_pancar(["label", label_akhir])
+        dp_bungkus_int_slot("Z", slot)
+        kembali kosong
+    }
+    jika nama == "dex_angka_banding" {
+        dp_pancar(["cmpl-double", DP_R_INT, DP_R_WIDE,
+            DP_R_ARG])
+        dp_pancar(["cmpg-double", DP_R_INT2, DP_R_WIDE,
+            DP_R_ARG])
+        isi label_sama = dp_label_baru()
+        isi label_akhir = dp_label_baru()
+        dp_pancar(["if-eq", DP_R_INT, DP_R_INT2,
+            label_sama])
+        dp_konst_kosong_slot(slot)
+        dp_pancar(["goto/32", label_akhir])
+        dp_pancar(["label", label_sama])
+        dp_pancar(["int-to-double", DP_R_WIDE, DP_R_INT])
+        dp_bungkus_double_slot(slot)
+        dp_pancar(["label", label_akhir])
+        kembali kosong
+    }
+    isi nama_op = "add-double"
+    jika nama == "dex_angka_kurang" {
+        nama_op = "sub-double"
+    }
+    jika nama == "dex_angka_kali" {
+        nama_op = "mul-double"
+    }
+    jika nama == "dex_angka_bagi" {
+        nama_op = "div-double"
+    }
+    jika nama == "dex_angka_modulo" {
+        nama_op = "rem-double"
+    }
+    dp_pancar([nama_op, DP_R_WIDE, DP_R_WIDE, DP_R_ARG])
+    dp_bungkus_double_slot(slot)
+    kembali kosong
+}

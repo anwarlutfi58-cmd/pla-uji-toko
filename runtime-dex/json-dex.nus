@@ -1,0 +1,665 @@
+// Runtime DEX Bahasa Nusantara sendiri.
+// Bagian: JSON, kode64/dekode64, dan sidik SHA-256,
+// tata bahasa dan hasil gagal persis VM C.
+
+fungsi json_escape_byte(daftar_kode, t) {
+    isi arr = byte_dari_nilai(t)
+    isi n = dex_larik_panjang(arr)
+    dex_panggil(daftar_kode, "Ljava/util/ArrayList;",
+        "add", "Z", ["Ljava/lang/Object;"], 34)
+    isi i = 0
+    selama i < n {
+        isi c = dex_larik_ambil(arr, i, "B")
+        jika c < 0 {
+            c = c + 256
+        }
+        jika c == 34 {
+            tambah_kode(daftar_kode, 92)
+            tambah_kode(daftar_kode, 34)
+        } kalau tidak jika c == 92 {
+            tambah_kode(daftar_kode, 92)
+            tambah_kode(daftar_kode, 92)
+        } kalau tidak jika c == 8 {
+            tambah_kode(daftar_kode, 92)
+            tambah_kode(daftar_kode, 98)
+        } kalau tidak jika c == 12 {
+            tambah_kode(daftar_kode, 92)
+            tambah_kode(daftar_kode, 102)
+        } kalau tidak jika c == 10 {
+            tambah_kode(daftar_kode, 92)
+            tambah_kode(daftar_kode, 110)
+        } kalau tidak jika c == 13 {
+            tambah_kode(daftar_kode, 92)
+            tambah_kode(daftar_kode, 114)
+        } kalau tidak jika c == 9 {
+            tambah_kode(daftar_kode, 92)
+            tambah_kode(daftar_kode, 116)
+        } kalau tidak jika c < 32 {
+            tambah_kode(daftar_kode, 92)
+            tambah_kode(daftar_kode, 117)
+            tambah_kode(daftar_kode, 48)
+            tambah_kode(daftar_kode, 48)
+            tambah_kode(daftar_kode,
+                kode_hex_bawah(lantai_angka(
+                    dex_angka_bagi(c, 16))))
+            tambah_kode(daftar_kode,
+                kode_hex_bawah(dex_angka_modulo(c, 16)))
+        } kalau tidak {
+            tambah_kode(daftar_kode, c)
+        }
+        i = i + 1
+    }
+    tambah_kode(daftar_kode, 34)
+    kembali kosong
+}
+
+fungsi tambah_kode(daftar_kode, c) {
+    dex_panggil(daftar_kode, "Ljava/util/ArrayList;",
+        "add", "Z", ["Ljava/lang/Object;"], c)
+    kembali kosong
+}
+
+fungsi kode_hex_bawah(n) {
+    jika n < 10 {
+        kembali 48 + n
+    }
+    kembali 87 + n
+}
+
+fungsi json_tulis_dalam(v, kedalaman) {
+    jika kedalaman > 128 {
+        kembali "null"
+    }
+    jika adalah_bool(v) {
+        jika nilai_benar(v) {
+            kembali "true"
+        }
+        kembali "false"
+    }
+    jika adalah_angka(v) {
+        jika v != v atau dex_angka_sama(
+                dex_angka_kali(v, 2), v) dan
+                bukan dex_angka_sama(v, 0) {
+            kembali "null"
+        }
+        kembali format_angka(v)
+    }
+    jika adalah_teks(v) {
+        isi kode = dex_baru("Ljava/util/ArrayList;", [])
+        json_escape_byte(kode, v)
+        kembali teks_dari_kode(kode)
+    }
+    jika adalah_daftar(v) {
+        isi bagian = dex_baru("Ljava/util/ArrayList;", [])
+        isi i = 0
+        isi n = ukuran_daftar(v)
+        selama i < n {
+            dex_panggil(bagian, "Ljava/util/ArrayList;",
+                "add", "Z", ["Ljava/lang/Object;"],
+                json_tulis_dalam(ambil_daftar(v, i),
+                    kedalaman + 1))
+            i = i + 1
+        }
+        kembali gabung_byte("[", gabung_byte(
+            gabung_daftar_teks(bagian, ","), "]"))
+    }
+    jika adalah_kamus(v) {
+        isi bagian = dex_baru("Ljava/util/ArrayList;", [])
+        isi kunci = kunci_kamus(v)
+        isi i = 0
+        isi n = ukuran_daftar(kunci)
+        selama i < n {
+            isi nama = ambil_daftar(kunci, i)
+            isi kode = dex_baru("Ljava/util/ArrayList;", [])
+            json_escape_byte(kode, nama)
+            isi potong = gabung_byte(teks_dari_kode(kode),
+                ":")
+            potong = gabung_byte(potong, json_tulis_dalam(
+                ambil_atribut_nilai(v, nama),
+                kedalaman + 1))
+            dex_panggil(bagian, "Ljava/util/ArrayList;",
+                "add", "Z", ["Ljava/lang/Object;"], potong)
+            i = i + 1
+        }
+        kembali gabung_byte("{", gabung_byte(
+            gabung_daftar_teks(bagian, ","), "}"))
+    }
+    kembali "null"
+}
+
+fungsi bawaan_json_teks(args) {
+    jika ukuran_daftar(args) >= 1 {
+        kembali json_tulis_dalam(ambil_daftar(args, 0), 0)
+    }
+    kembali json_tulis_dalam(kosong, 0)
+}
+
+// Cocok kata persis byte demi byte (literal JSON peka
+// huruf besar/kecil seperti VM C).
+fungsi cocok_persis(t, i, kata) {
+    isi m = panjang_byte_nilai(kata)
+    jika i + m > panjang_byte_nilai(t) {
+        kembali salah
+    }
+    isi j = 0
+    selama j < m {
+        jika byte_pada_nilai(t, i + j) !=
+                byte_pada_nilai(kata, j) {
+            kembali salah
+        }
+        j = j + 1
+    }
+    kembali benar
+}
+
+// Pengurai JSON: keadaan [teks, posisi, gagal].
+fungsi json_lewati(keadaan) {
+    isi t = keadaan[0]
+    isi n = panjang_byte_nilai(t)
+    isi jalan = benar
+    selama jalan dan keadaan[1] < n {
+        isi c = byte_pada_nilai(t, keadaan[1])
+        jika c == 32 atau c == 9 atau c == 10 atau
+                c == 13 {
+            keadaan[1] = keadaan[1] + 1
+        } kalau tidak {
+            jalan = salah
+        }
+    }
+    kembali kosong
+}
+
+fungsi json_hex4(keadaan) {
+    isi t = keadaan[0]
+    jika keadaan[1] + 4 > panjang_byte_nilai(t) {
+        keadaan[2] = benar
+        kembali 0
+    }
+    isi nilai = 0
+    isi i = 0
+    selama i < 4 {
+        isi c = byte_pada_nilai(t, keadaan[1] + i)
+        isi d = -1
+        jika c >= 48 dan c <= 57 {
+            d = c - 48
+        }
+        jika c >= 97 dan c <= 102 {
+            d = c - 87
+        }
+        jika c >= 65 dan c <= 70 {
+            d = c - 55
+        }
+        jika d < 0 {
+            keadaan[2] = benar
+            kembali 0
+        }
+        nilai = nilai * 16 + d
+        i = i + 1
+    }
+    keadaan[1] = keadaan[1] + 4
+    kembali nilai
+}
+
+fungsi json_utf8_kode(daftar_kode, titik) {
+    jika titik < 128 {
+        tambah_kode(daftar_kode, titik)
+    } kalau tidak jika titik < 2048 {
+        tambah_kode(daftar_kode,
+            192 + lantai_angka(dex_angka_bagi(titik, 64)))
+        tambah_kode(daftar_kode,
+            128 + dex_angka_modulo(titik, 64))
+    } kalau tidak jika titik < 65536 {
+        tambah_kode(daftar_kode,
+            224 + lantai_angka(dex_angka_bagi(titik, 4096)))
+        tambah_kode(daftar_kode, 128 +
+            dex_angka_modulo(lantai_angka(
+                dex_angka_bagi(titik, 64)), 64))
+        tambah_kode(daftar_kode,
+            128 + dex_angka_modulo(titik, 64))
+    } kalau tidak {
+        tambah_kode(daftar_kode, 240 +
+            lantai_angka(dex_angka_bagi(titik, 262144)))
+        tambah_kode(daftar_kode, 128 +
+            dex_angka_modulo(lantai_angka(
+                dex_angka_bagi(titik, 4096)), 64))
+        tambah_kode(daftar_kode, 128 +
+            dex_angka_modulo(lantai_angka(
+                dex_angka_bagi(titik, 64)), 64))
+        tambah_kode(daftar_kode,
+            128 + dex_angka_modulo(titik, 64))
+    }
+    kembali kosong
+}
+
+fungsi json_teks_urai(keadaan) {
+    isi t = keadaan[0]
+    isi n = panjang_byte_nilai(t)
+    isi kode = dex_baru("Ljava/util/ArrayList;", [])
+    keadaan[1] = keadaan[1] + 1
+    isi jalan = benar
+    selama jalan dan bukan keadaan[2] {
+        jika keadaan[1] >= n {
+            keadaan[2] = benar
+            jalan = salah
+        } kalau tidak {
+            isi c = byte_pada_nilai(t, keadaan[1])
+            keadaan[1] = keadaan[1] + 1
+            jika c == 34 {
+                jalan = salah
+            } kalau tidak jika c < 32 {
+                keadaan[2] = benar
+                jalan = salah
+            } kalau tidak jika c != 92 {
+                tambah_kode(kode, c)
+            } kalau tidak jika keadaan[1] >= n {
+                keadaan[2] = benar
+                jalan = salah
+            } kalau tidak {
+                isi esc = byte_pada_nilai(t, keadaan[1])
+                keadaan[1] = keadaan[1] + 1
+                jika esc == 34 atau esc == 92 atau
+                        esc == 47 {
+                    tambah_kode(kode, esc)
+                } kalau tidak jika esc == 98 {
+                    tambah_kode(kode, 8)
+                } kalau tidak jika esc == 102 {
+                    tambah_kode(kode, 12)
+                } kalau tidak jika esc == 110 {
+                    tambah_kode(kode, 10)
+                } kalau tidak jika esc == 114 {
+                    tambah_kode(kode, 13)
+                } kalau tidak jika esc == 116 {
+                    tambah_kode(kode, 9)
+                } kalau tidak jika esc == 117 {
+                    isi titik = json_hex4(keadaan)
+                    jika bukan keadaan[2] {
+                        titik = json_titik_surrogate(
+                            keadaan, titik)
+                        json_utf8_kode(kode, titik)
+                    }
+                } kalau tidak {
+                    keadaan[2] = benar
+                    jalan = salah
+                }
+            }
+        }
+    }
+    jika keadaan[2] {
+        kembali kosong
+    }
+    kembali teks_dari_kode(kode)
+}
+
+fungsi json_titik_surrogate(keadaan, titik) {
+    isi t = keadaan[0]
+    isi n = panjang_byte_nilai(t)
+    jika titik >= 55296 dan titik <= 56319 {
+        jika keadaan[1] + 2 <= n dan
+                byte_pada_nilai(t, keadaan[1]) == 92 dan
+                byte_pada_nilai(t, keadaan[1] + 1) == 117 {
+            isi simpan = keadaan[1]
+            keadaan[1] = keadaan[1] + 2
+            isi rendah = json_hex4(keadaan)
+            jika bukan keadaan[2] dan rendah >= 56320 dan
+                    rendah <= 57343 {
+                kembali 65536 + (titik - 55296) * 1024 +
+                    (rendah - 56320)
+            }
+            keadaan[2] = salah
+            keadaan[1] = simpan
+            kembali 65533
+        }
+        kembali 65533
+    }
+    jika titik >= 56320 dan titik <= 57343 {
+        kembali 65533
+    }
+    kembali titik
+}
+
+fungsi json_angka_urai(keadaan) {
+    isi t = keadaan[0]
+    isi n = panjang_byte_nilai(t)
+    isi mulai = keadaan[1]
+    jika keadaan[1] < n dan
+            byte_pada_nilai(t, keadaan[1]) == 45 {
+        keadaan[1] = keadaan[1] + 1
+    }
+    jika keadaan[1] < n dan
+            byte_pada_nilai(t, keadaan[1]) == 48 {
+        keadaan[1] = keadaan[1] + 1
+    } kalau tidak jika keadaan[1] < n dan
+            byte_pada_nilai(t, keadaan[1]) >= 49 dan
+            byte_pada_nilai(t, keadaan[1]) <= 57 {
+        selama keadaan[1] < n dan adalah_digit_byte(
+                byte_pada_nilai(t, keadaan[1])) {
+            keadaan[1] = keadaan[1] + 1
+        }
+    } kalau tidak {
+        keadaan[2] = benar
+        kembali kosong
+    }
+    jika keadaan[1] < n dan
+            byte_pada_nilai(t, keadaan[1]) == 46 {
+        keadaan[1] = keadaan[1] + 1
+        jika bukan (keadaan[1] < n dan adalah_digit_byte(
+                byte_pada_nilai(t, keadaan[1]))) {
+            keadaan[2] = benar
+            kembali kosong
+        }
+        selama keadaan[1] < n dan adalah_digit_byte(
+                byte_pada_nilai(t, keadaan[1])) {
+            keadaan[1] = keadaan[1] + 1
+        }
+    }
+    jika keadaan[1] < n dan
+            (byte_pada_nilai(t, keadaan[1]) == 101 atau
+             byte_pada_nilai(t, keadaan[1]) == 69) {
+        keadaan[1] = keadaan[1] + 1
+        jika keadaan[1] < n dan
+                (byte_pada_nilai(t, keadaan[1]) == 43 atau
+                 byte_pada_nilai(t, keadaan[1]) == 45) {
+            keadaan[1] = keadaan[1] + 1
+        }
+        jika bukan (keadaan[1] < n dan adalah_digit_byte(
+                byte_pada_nilai(t, keadaan[1]))) {
+            keadaan[2] = benar
+            kembali kosong
+        }
+        selama keadaan[1] < n dan adalah_digit_byte(
+                byte_pada_nilai(t, keadaan[1])) {
+            keadaan[1] = keadaan[1] + 1
+        }
+    }
+    kembali urai_angka(potong_byte(t, mulai, keadaan[1]))
+}
+
+fungsi json_nilai_urai(keadaan, kedalaman) {
+    jika kedalaman > 128 {
+        keadaan[2] = benar
+        kembali kosong
+    }
+    json_lewati(keadaan)
+    isi t = keadaan[0]
+    isi n = panjang_byte_nilai(t)
+    jika keadaan[1] >= n {
+        keadaan[2] = benar
+        kembali kosong
+    }
+    isi c = byte_pada_nilai(t, keadaan[1])
+    jika c == 123 {
+        kembali json_kamus_urai(keadaan, kedalaman)
+    }
+    jika c == 91 {
+        kembali json_daftar_urai(keadaan, kedalaman)
+    }
+    jika c == 34 {
+        kembali json_teks_urai(keadaan)
+    }
+    jika cocok_persis(t, keadaan[1], "true") {
+        keadaan[1] = keadaan[1] + 4
+        kembali benar
+    }
+    jika cocok_persis(t, keadaan[1], "false") {
+        keadaan[1] = keadaan[1] + 5
+        kembali salah
+    }
+    jika cocok_persis(t, keadaan[1], "null") {
+        keadaan[1] = keadaan[1] + 4
+        kembali kosong
+    }
+    kembali json_angka_urai(keadaan)
+}
+
+fungsi json_kamus_urai(keadaan, kedalaman) {
+    isi t = keadaan[0]
+    isi n = panjang_byte_nilai(t)
+    isi kamus = dex_baru("Ljava/util/LinkedHashMap;", [])
+    keadaan[1] = keadaan[1] + 1
+    json_lewati(keadaan)
+    jika keadaan[1] < n dan
+            byte_pada_nilai(t, keadaan[1]) == 125 {
+        keadaan[1] = keadaan[1] + 1
+        kembali kamus
+    }
+    isi jalan = benar
+    selama jalan dan bukan keadaan[2] {
+        json_lewati(keadaan)
+        jika keadaan[1] >= n atau
+                byte_pada_nilai(t, keadaan[1]) != 34 {
+            keadaan[2] = benar
+            jalan = salah
+        } kalau tidak {
+            isi kunci = json_teks_urai(keadaan)
+            jika keadaan[2] {
+                jalan = salah
+            } kalau tidak {
+                json_lewati(keadaan)
+                jika keadaan[1] >= n atau
+                        byte_pada_nilai(t, keadaan[1]) != 58 {
+                    keadaan[2] = benar
+                    jalan = salah
+                } kalau tidak {
+                    keadaan[1] = keadaan[1] + 1
+                    isi nilai = json_nilai_urai(keadaan,
+                        kedalaman + 1)
+                    jika bukan keadaan[2] {
+                        atur_atribut_nilai(kamus, kunci,
+                            nilai)
+                    }
+                    jika keadaan[2] {
+                        jalan = salah
+                    } kalau tidak {
+                        json_lewati(keadaan)
+                        jika keadaan[1] < n dan
+                                byte_pada_nilai(t,
+                                    keadaan[1]) == 44 {
+                            keadaan[1] = keadaan[1] + 1
+                        } kalau tidak jika keadaan[1] < n dan
+                                byte_pada_nilai(t,
+                                    keadaan[1]) == 125 {
+                            keadaan[1] = keadaan[1] + 1
+                            kembali kamus
+                        } kalau tidak {
+                            keadaan[2] = benar
+                            jalan = salah
+                        }
+                    }
+                }
+            }
+        }
+    }
+    kembali kosong
+}
+
+fungsi json_daftar_urai(keadaan, kedalaman) {
+    isi t = keadaan[0]
+    isi n = panjang_byte_nilai(t)
+    isi daftar = dex_baru("Ljava/util/ArrayList;", [])
+    keadaan[1] = keadaan[1] + 1
+    json_lewati(keadaan)
+    jika keadaan[1] < n dan
+            byte_pada_nilai(t, keadaan[1]) == 93 {
+        keadaan[1] = keadaan[1] + 1
+        kembali daftar
+    }
+    isi jalan = benar
+    selama jalan dan bukan keadaan[2] {
+        isi nilai = json_nilai_urai(keadaan, kedalaman + 1)
+        jika keadaan[2] {
+            jalan = salah
+        } kalau tidak {
+            dex_panggil(daftar, "Ljava/util/ArrayList;",
+                "add", "Z", ["Ljava/lang/Object;"], nilai)
+            json_lewati(keadaan)
+            jika keadaan[1] < n dan
+                    byte_pada_nilai(t, keadaan[1]) == 44 {
+                keadaan[1] = keadaan[1] + 1
+            } kalau tidak jika keadaan[1] < n dan
+                    byte_pada_nilai(t, keadaan[1]) == 93 {
+                keadaan[1] = keadaan[1] + 1
+                kembali daftar
+            } kalau tidak {
+                keadaan[2] = benar
+                jalan = salah
+            }
+        }
+    }
+    kembali kosong
+}
+
+fungsi bawaan_json_urai(args) {
+    isi keadaan = [arg_teks_dex(args, 0), 0, salah]
+    isi nilai = json_nilai_urai(keadaan, 0)
+    json_lewati(keadaan)
+    jika keadaan[2] atau
+            keadaan[1] != panjang_byte_nilai(keadaan[0]) {
+        kembali kosong
+    }
+    kembali nilai
+}
+
+fungsi abjad64() {
+    kembali "ABCDEFGHIJKLMNOPQRSTUVWXYZ" +
+        "abcdefghijklmnopqrstuvwxyz0123456789+/"
+}
+
+fungsi bawaan_kode64(args) {
+    isi t = arg_teks_dex(args, 0)
+    isi arr = byte_dari_nilai(t)
+    isi n = dex_larik_panjang(arr)
+    isi abjad = abjad64()
+    isi hasil = ""
+    isi i = 0
+    selama i < n {
+        isi sisa = n - i
+        isi v = byte_pada_nilai(t, i) * 65536
+        jika sisa > 1 {
+            v = v + byte_pada_nilai(t, i + 1) * 256
+        }
+        jika sisa > 2 {
+            v = v + byte_pada_nilai(t, i + 2)
+        }
+        hasil = gabung_byte(hasil, potong_byte(abjad,
+            lantai_angka(dex_angka_bagi(v, 262144)) % 64,
+            lantai_angka(dex_angka_bagi(v, 262144)) % 64 + 1))
+        hasil = gabung_byte(hasil, potong_byte(abjad,
+            lantai_angka(dex_angka_bagi(v, 4096)) % 64,
+            lantai_angka(dex_angka_bagi(v, 4096)) % 64 + 1))
+        jika sisa > 1 {
+            hasil = gabung_byte(hasil, potong_byte(abjad,
+                lantai_angka(dex_angka_bagi(v, 64)) % 64,
+                lantai_angka(dex_angka_bagi(v, 64)) % 64 +
+                    1))
+        } kalau tidak {
+            hasil = gabung_byte(hasil, "=")
+        }
+        jika sisa > 2 {
+            hasil = gabung_byte(hasil, potong_byte(abjad,
+                v % 64, v % 64 + 1))
+        } kalau tidak {
+            hasil = gabung_byte(hasil, "=")
+        }
+        i = i + 3
+    }
+    kembali hasil
+}
+
+fungsi nilai64(c) {
+    isi abjad = abjad64()
+    isi i = 0
+    selama i < 64 {
+        jika byte_pada_nilai(abjad, i) == c {
+            kembali i
+        }
+        i = i + 1
+    }
+    kembali -1
+}
+
+fungsi bawaan_dekode64(args) {
+    isi t = arg_teks_dex(args, 0)
+    isi bersih = ""
+    isi i = 0
+    isi n = panjang_byte_nilai(t)
+    selama i < n {
+        isi c = byte_pada_nilai(t, i)
+        jika c != 32 dan c != 9 dan c != 10 dan c != 13 {
+            bersih = gabung_byte(bersih,
+                potong_byte(t, i, i + 1))
+        }
+        i = i + 1
+    }
+    isi m = panjang_byte_nilai(bersih)
+    jika m % 4 != 0 {
+        kembali ""
+    }
+    isi kode = dex_baru("Ljava/util/ArrayList;", [])
+    i = 0
+    selama i < m {
+        isi bantalan = 0
+        isi nilai = [0, 0, 0, 0]
+        isi k = 0
+        isi sah = benar
+        selama k < 4 {
+            isi c = byte_pada_nilai(bersih, i + k)
+            jika c == 61 {
+                bantalan = bantalan + 1
+                nilai[k] = 0
+            } kalau tidak jika bantalan > 0 atau
+                    nilai64(c) < 0 {
+                sah = salah
+            } kalau tidak {
+                nilai[k] = nilai64(c)
+            }
+            k = k + 1
+        }
+        jika bukan sah atau bantalan > 2 atau
+                (bantalan > 0 dan i + 4 != m) {
+            kembali ""
+        }
+        isi v = nilai[0] * 262144 + nilai[1] * 4096 +
+            nilai[2] * 64 + nilai[3]
+        tambah_kode(kode,
+            lantai_angka(dex_angka_bagi(v, 65536)) % 256)
+        jika bantalan < 2 {
+            tambah_kode(kode,
+                lantai_angka(dex_angka_bagi(v, 256)) % 256)
+        }
+        jika bantalan < 1 {
+            tambah_kode(kode, v % 256)
+        }
+        i = i + 4
+    }
+    kembali teks_dari_kode(kode)
+}
+
+fungsi bawaan_sidik_sha256(args) {
+    isi t = arg_teks_dex(args, 0)
+    isi pencerna = dex_statis(
+        "Ljava/security/MessageDigest;", "getInstance",
+        "Ljava/security/MessageDigest;",
+        ["Ljava/lang/String;"], dex_teks_java("SHA-256"))
+    isi sidik = dex_panggil(pencerna,
+        "Ljava/security/MessageDigest;", "digest", "[B",
+        ["[B"], byte_dari_nilai(t))
+    isi kode = dex_baru("Ljava/util/ArrayList;", [])
+    isi i = 0
+    selama i < dex_larik_panjang(sidik) {
+        isi b = dex_larik_ambil(sidik, i, "B")
+        jika b < 0 {
+            b = b + 256
+        }
+        tambah_kode(kode, kode_hex_bawah(
+            lantai_angka(dex_angka_bagi(b, 16))))
+        tambah_kode(kode, kode_hex_bawah(b % 16))
+        i = i + 1
+    }
+    kembali teks_dari_kode(kode)
+}
+
+// Teks dari base64 String Java; backend memakai ini untuk
+// literal teks agar byte literal persis apa pun isinya.
+fungsi teks_dari_b64(s) {
+    kembali bawaan_dekode64([dari_java(s)])
+}

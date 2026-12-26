@@ -1,0 +1,229 @@
+// Bagian: ambil teks internet, ukuran berkas, dan jam.
+// Semantik jalur_hp.h: badan respons teks paling banyak
+// 1 MiB, batas sambung 10 detik, batas baca 20 detik,
+// tunggu total 45 detik, status galat memakai aliran
+// galat bila ada, gagal berarti teks kosong. Pekerjaan
+// jaringan di utas sendiri; pemanggil menunggu terbatas
+// dengan kunci utama dilepas.
+
+fungsi jb_url_sah(url) {
+    kembali mulai_dengan(url, "http://") atau
+        mulai_dengan(url, "https://")
+}
+
+// Baca aliran menjadi teks byte-presisi paling banyak
+// 1 MiB. Potongan kosong beruntun lebih 100 berhenti,
+// sama seperti pembaca aliran runtime C.
+fungsi jb_baca_aliran_teks(aliran) {
+    isi hasil = ""
+    isi penyangga = dex_larik_baru("[B", 8192)
+    isi kosong_berturut = 0
+    isi jalan = benar
+    selama jalan {
+        isi n = 0 - 1
+        coba {
+            n = dex_panggil(aliran, "Ljava/io/InputStream;",
+                "read", "I", ["[B"], penyangga)
+        } tangkap galat {
+            n = 0 - 1
+        }
+        jika n < 0 {
+            jalan = salah
+        } kalau tidak jika n == 0 {
+            kosong_berturut = kosong_berturut + 1
+            jika kosong_berturut > 100 { jalan = salah }
+        } kalau tidak {
+            kosong_berturut = 0
+            jika panjang(hasil) + n > 1048576 {
+                jalan = salah
+            } kalau tidak {
+                isi potong = dex_statis("Ljava/util/Arrays;",
+                    "copyOf", "[B", ["[B", "I"], penyangga, n)
+                hasil = hasil + jb_byte_ke_teks(potong)
+            }
+        }
+    }
+    kembali hasil
+}
+
+fungsi jb_internet_kerja() {
+    JB_INTERNET_HASIL = ""
+    isi sambungan = kosong
+    isi aliran = kosong
+    coba {
+        isi url_obj = dex_baru("Ljava/net/URL;",
+            ["Ljava/lang/String;"],
+            dex_teks_java(JB_INTERNET_URL))
+        sambungan = dex_panggil(url_obj, "Ljava/net/URL;",
+            "openConnection", "Ljava/net/URLConnection;", [])
+        dex_panggil(sambungan, "Ljava/net/URLConnection;",
+            "setConnectTimeout", "V", ["I"], 10000)
+        dex_panggil(sambungan, "Ljava/net/URLConnection;",
+            "setReadTimeout", "V", ["I"], 20000)
+        dex_panggil(sambungan,
+            "Ljava/net/HttpURLConnection;",
+            "setInstanceFollowRedirects", "V", ["Z"], benar)
+        isi kode = dex_panggil(sambungan,
+            "Ljava/net/HttpURLConnection;",
+            "getResponseCode", "I", [])
+        jika kode >= 400 {
+            coba {
+                aliran = dex_panggil(sambungan,
+                    "Ljava/net/HttpURLConnection;",
+                    "getErrorStream", "Ljava/io/InputStream;",
+                    [])
+            } tangkap galat {
+                aliran = kosong
+            }
+        }
+        jika aliran == kosong {
+            aliran = dex_panggil(sambungan,
+                "Ljava/net/URLConnection;", "getInputStream",
+                "Ljava/io/InputStream;", [])
+        }
+        jika aliran != kosong {
+            JB_INTERNET_HASIL = jb_baca_aliran_teks(aliran)
+        }
+    } tangkap galat {
+        JB_INTERNET_HASIL = ""
+    }
+    coba {
+        jika aliran != kosong {
+            dex_panggil(aliran, "Ljava/io/InputStream;",
+                "close", "V", [])
+        }
+        jika sambungan != kosong {
+            dex_panggil(sambungan,
+                "Ljava/net/HttpURLConnection;", "disconnect",
+                "V", [])
+        }
+    } tangkap galat {
+        sambungan = sambungan
+    }
+    kembali kosong
+}
+
+fungsi jb_internet_jalan() {
+    jb_internet_kerja()
+    kembali kosong
+}
+
+// Utas penunggu tugas internet yang lewat batas: tunggu
+// utas pekerja selesai lalu lepas kunci internet yang
+// masih dipegang atas nama pemanggil pertama.
+fungsi jb_internet_lepas_jalan() {
+    isi utas = JB_INTERNET_UTAS_TUNGGU
+    JB_INTERNET_UTAS_TUNGGU = kosong
+    coba {
+        jika utas != kosong {
+            dex_panggil(utas, "Ljava/lang/Thread;", "join",
+                "V", [])
+        }
+    } tangkap galat {
+        utas = utas
+    }
+    dex_panggil(JB_KUNCI_INTERNET,
+        "Ljava/util/concurrent/Semaphore;", "release",
+        "V", [])
+    kembali kosong
+}
+
+fungsi mentah_internet_ambil(url) {
+    jika bukan jb_url_sah(url) atau panjang(url) > 2047 {
+        kembali ""
+    }
+    // Kunci utama dilepas sebelum kunci internet diambil,
+    // agar utas periksa latar dan utas UI tidak saling
+    // menunggu berputar.
+    isi pegangan = jb_kunci_lepas_sementara()
+    coba {
+        dex_panggil(JB_KUNCI_INTERNET,
+            "Ljava/util/concurrent/Semaphore;", "acquire",
+            "V", [])
+    } tangkap galat {
+        jb_kunci_pasang_lagi(pegangan)
+        kembali ""
+    }
+    JB_INTERNET_URL = url
+    JB_INTERNET_HASIL = ""
+    isi pendengar = jb_buat_objek("PendengarInternet")
+    isi utas = kosong
+    jika pendengar != kosong {
+        utas = jb_utas_baru(pendengar, "internet-toko")
+    }
+    jika utas == kosong {
+        // Cadangan jalan di utas pemanggil; bila ini utas
+        // UI Android menolak jaringan dan hasil kosong,
+        // bukan berhenti mendadak, sama seperti C.
+        jb_internet_kerja()
+    } kalau tidak {
+        isi selesai = salah
+        coba {
+            dex_panggil(utas, "Ljava/lang/Thread;", "join",
+                "V", ["J"], 45000)
+            selesai = bukan dex_panggil(utas,
+                "Ljava/lang/Thread;", "isAlive", "Z", [])
+        } tangkap galat {
+            selesai = salah
+        }
+        jika bukan selesai {
+            // Lewat batas: utas dibiarkan dan hasilnya
+            // tidak disentuh lagi oleh pemanggil ini.
+            // Kunci internet tetap dipegang sampai utas
+            // itu selesai sendiri, dilepas utas penunggu,
+            // agar tugas berikutnya tidak menimpa alamat
+            // dan hasil yang sedang ditulis.
+            JB_INTERNET_UTAS_TUNGGU = utas
+            isi penunggu = jb_buat_objek(
+                "PendengarLepasInternet")
+            isi utas_penunggu = kosong
+            jika penunggu != kosong {
+                utas_penunggu = jb_utas_baru(penunggu,
+                    "internet-tunggu")
+            }
+            jika utas_penunggu == kosong {
+                dex_panggil(JB_KUNCI_INTERNET,
+                    "Ljava/util/concurrent/Semaphore;",
+                    "release", "V", [])
+            }
+            jb_kunci_pasang_lagi(pegangan)
+            kembali ""
+        }
+    }
+    isi hasil = JB_INTERNET_HASIL
+    dex_panggil(JB_KUNCI_INTERNET,
+        "Ljava/util/concurrent/Semaphore;", "release",
+        "V", [])
+    jb_kunci_pasang_lagi(pegangan)
+    kembali hasil
+}
+
+fungsi mentah_ukuran_berkas(jalur) {
+    isi hasil = 0 - 1
+    coba {
+        isi berkas = dex_baru("Ljava/io/File;",
+            ["Ljava/lang/String;"], dex_teks_java(jalur))
+        isi ada = dex_panggil(berkas, "Ljava/io/File;",
+            "exists", "Z", [])
+        jika ada {
+            hasil = dex_panggil(berkas, "Ljava/io/File;",
+                "length", "J", [])
+        }
+    } tangkap galat {
+        hasil = 0 - 1
+    }
+    kembali hasil
+}
+
+// Jam monoton milidetik untuk kecepatan dan jeda gambar
+// unduhan, sama clock_gettime monoton runtime C.
+fungsi mentah_sekarang_ms() {
+    isi hasil = 0
+    coba {
+        hasil = dex_statis("Landroid/os/SystemClock;",
+            "elapsedRealtime", "J", [])
+    } tangkap galat {
+        hasil = 0
+    }
+    kembali hasil
+}

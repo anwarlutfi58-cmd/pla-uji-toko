@@ -1,0 +1,12 @@
+// Runtime DEX Bahasa Nusantara sendiri, tahap 3 PlaUjiToko.
+// Pintu masuk bagian runtime-dex: helper nilai dan fungsi
+// bawaan ditulis Bahasa Nusantara memakai intrinsik dex_*,
+// dikompilasi backend Nusantara ke DEX menjadi kelas Bantu
+// pada paket aplikasi. Urutan masukkan di bawah.
+masukkan "nilai-dex.nus"
+masukkan "wadah-dex.nus"
+masukkan "angka-dex.nus"
+masukkan "teks-dex.nus"
+masukkan "bawaan-dex.nus"
+masukkan "berkas-dex.nus"
+masukkan "json-dex.nus"

@@ -70,9 +70,21 @@ fungsi dex_titik_kode(teks) {
     kembali hasil
 }
 
+isi DEX_CACHE_UNIT = {}
+
 // Daftar unit UTF-16 dari teks, untuk panjang string DEX
-// dan urutan kolam string.
+// dan urutan kolam string. Hasil diingat karena urutan
+// kolam string membandingkan teks yang sama berulang kali.
 fungsi dex_unit_utf16(teks) {
+    jika ada(DEX_CACHE_UNIT, teks) {
+        kembali DEX_CACHE_UNIT[teks]
+    }
+    isi hasil_unit = dex_unit_utf16_baru(teks)
+    DEX_CACHE_UNIT[teks] = hasil_unit
+    kembali hasil_unit
+}
+
+fungsi dex_unit_utf16_baru(teks) {
     isi hasil = []
     untuk kode dalam dex_titik_kode(teks) {
         jika kode < 65536 {

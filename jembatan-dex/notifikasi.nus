@@ -1,0 +1,206 @@
+// Bagian: notifikasi pembaruan, jadwal alarm periksa,
+// dan membuka konfirmasi sistem. Keputusan sekali
+// beritahu dan jeda 12 jam ada di mesin-toko; di sini
+// hanya memasang dan menghapus lewat Android.
+
+fungsi mentah_notifikasi(id, kanal, nama_kanal, penting,
+        judul, isi_notif, batas_ms) {
+    isi konteks = jb_konteks()
+    isi manajer = jb_layanan("notification")
+    jika konteks == kosong atau manajer == kosong {
+        kembali 0
+    }
+    isi ok = 0
+    coba {
+        isi builder = kosong
+        jika jb_sdk() >= 26 {
+            isi saluran = dex_baru(
+                "Landroid/app/NotificationChannel;",
+                ["Ljava/lang/String;",
+                    "Ljava/lang/CharSequence;", "I"],
+                dex_teks_java(kanal),
+                dex_teks_java(nama_kanal), penting)
+            dex_panggil(manajer,
+                "Landroid/app/NotificationManager;",
+                "createNotificationChannel", "V",
+                ["Landroid/app/NotificationChannel;"], saluran)
+            builder = dex_baru(
+                "Landroid/app/Notification$Builder;",
+                ["Landroid/content/Context;",
+                    "Ljava/lang/String;"],
+                konteks, dex_teks_java(kanal))
+        } kalau tidak {
+            builder = dex_baru(
+                "Landroid/app/Notification$Builder;",
+                ["Landroid/content/Context;"], konteks)
+        }
+        dex_panggil(builder,
+            "Landroid/app/Notification$Builder;",
+            "setContentTitle",
+            "Landroid/app/Notification$Builder;",
+            ["Ljava/lang/CharSequence;"],
+            dex_teks_java(judul))
+        dex_panggil(builder,
+            "Landroid/app/Notification$Builder;",
+            "setContentText",
+            "Landroid/app/Notification$Builder;",
+            ["Ljava/lang/CharSequence;"],
+            dex_teks_java(isi_notif))
+        dex_panggil(builder,
+            "Landroid/app/Notification$Builder;",
+            "setSmallIcon",
+            "Landroid/app/Notification$Builder;", ["I"],
+            17301540)
+        dex_panggil(builder,
+            "Landroid/app/Notification$Builder;",
+            "setAutoCancel",
+            "Landroid/app/Notification$Builder;", ["Z"], benar)
+        jika jb_sdk() >= 26 {
+            dex_panggil(builder,
+                "Landroid/app/Notification$Builder;",
+                "setOnlyAlertOnce",
+                "Landroid/app/Notification$Builder;", ["Z"],
+                benar)
+            dex_panggil(builder,
+                "Landroid/app/Notification$Builder;",
+                "setTimeoutAfter",
+                "Landroid/app/Notification$Builder;", ["J"],
+                batas_ms)
+        }
+        // Ketuk notifikasi membuka aplikasi.
+        isi sendiri = jb_paket_sendiri()
+        jika panjang(sendiri) > 0 {
+            isi intent = dex_baru("Landroid/content/Intent;",
+                [])
+            dex_panggil(intent, "Landroid/content/Intent;",
+                "setClassName", "Landroid/content/Intent;",
+                ["Ljava/lang/String;", "Ljava/lang/String;"],
+                dex_teks_java(sendiri),
+                dex_teks_java(sendiri + ".MainActivity"))
+            dex_panggil(intent, "Landroid/content/Intent;",
+                "addFlags", "Landroid/content/Intent;",
+                ["I"], 268435456 + 67108864)
+            isi bendera = 134217728
+            jika jb_sdk() >= 31 {
+                bendera = bendera + 67108864
+            }
+            isi pi = dex_statis("Landroid/app/PendingIntent;",
+                "getActivity", "Landroid/app/PendingIntent;",
+                ["Landroid/content/Context;", "I",
+                    "Landroid/content/Intent;", "I"],
+                konteks, id, intent, bendera)
+            jika pi != kosong {
+                dex_panggil(builder,
+                    "Landroid/app/Notification$Builder;",
+                    "setContentIntent",
+                    "Landroid/app/Notification$Builder;",
+                    ["Landroid/app/PendingIntent;"], pi)
+            }
+        }
+        isi notifikasi = dex_panggil(builder,
+            "Landroid/app/Notification$Builder;", "build",
+            "Landroid/app/Notification;", [])
+        dex_panggil(manajer,
+            "Landroid/app/NotificationManager;", "notify",
+            "V", ["I", "Landroid/app/Notification;"], id,
+            notifikasi)
+        ok = 1
+    } tangkap galat {
+        ok = 0
+    }
+    kembali ok
+}
+
+fungsi mentah_notifikasi_hapus(id) {
+    isi manajer = jb_layanan("notification")
+    jika manajer == kosong { kembali 0 }
+    isi ok = 0
+    coba {
+        dex_panggil(manajer,
+            "Landroid/app/NotificationManager;", "cancel",
+            "V", ["I"], id)
+        ok = 1
+    } tangkap galat {
+        ok = 0
+    }
+    kembali ok
+}
+
+// Alarm tidak persis berulang ke PenerimaAksi. Mesin
+// menghitung mulai dari jam monoton mentah_sekarang_ms
+// ditambah jeda, sedangkan RTC_WAKEUP membaca jam
+// dinding; memakai nilai monoton apa adanya membuat
+// waktu picu jauh di masa lalu dan alarm berbunyi
+// seketika berulang. Karena itu khusus jadwal ini sisa
+// waktu dihitung dari jam monoton lalu dipasang pada
+// jam dinding sekarang. Keputusan lubang ini dicatat
+// di laporan.
+fungsi mentah_jadwal_alarm(kode, mulai, jeda) {
+    isi konteks = jb_konteks()
+    isi alarm = jb_layanan("alarm")
+    isi sendiri = jb_paket_sendiri()
+    jika konteks == kosong atau alarm == kosong atau
+            panjang(sendiri) == 0 {
+        kembali 0
+    }
+    isi ok = 0
+    coba {
+        isi intent = dex_baru("Landroid/content/Intent;",
+            ["Ljava/lang/String;"],
+            dex_teks_java(sendiri + ".STATUS_TOKO"))
+        dex_panggil(intent, "Landroid/content/Intent;",
+            "setClassName", "Landroid/content/Intent;",
+            ["Ljava/lang/String;", "Ljava/lang/String;"],
+            dex_teks_java(sendiri),
+            dex_teks_java(sendiri + ".PenerimaAksi"))
+        dex_panggil(intent, "Landroid/content/Intent;",
+            "putExtra", "Landroid/content/Intent;",
+            ["Ljava/lang/String;", "Ljava/lang/String;"],
+            dex_teks_java("aksi_toko"),
+            dex_teks_java("periksa_toko"))
+        isi bendera = 134217728
+        jika jb_sdk() >= 31 { bendera = bendera + 67108864 }
+        isi pi = dex_statis("Landroid/app/PendingIntent;",
+            "getBroadcast", "Landroid/app/PendingIntent;",
+            ["Landroid/content/Context;", "I",
+                "Landroid/content/Intent;", "I"],
+            konteks, kode, intent, bendera)
+        jika pi != kosong {
+            isi sisa = mulai - mentah_sekarang_ms()
+            jika sisa < 0 { sisa = jeda }
+            isi picu = dex_statis("Ljava/lang/System;",
+                "currentTimeMillis", "J", []) + sisa
+            dex_panggil(alarm, "Landroid/app/AlarmManager;",
+                "setInexactRepeating", "V",
+                ["I", "J", "J",
+                    "Landroid/app/PendingIntent;"],
+                0, picu, jeda, pi)
+            ok = 1
+        }
+    } tangkap galat {
+        ok = 0
+    }
+    kembali ok
+}
+
+// Buka satu konfirmasi sistem yang disimpan pengurai
+// intent dari extra status menunggu persetujuan.
+fungsi mentah_buka_konfirmasi() {
+    isi konteks = jb_konteks()
+    isi konfirmasi = JB_KONFIRMASI
+    JB_KONFIRMASI = kosong
+    jika konteks == kosong atau konfirmasi == kosong {
+        kembali kosong
+    }
+    coba {
+        dex_panggil(konfirmasi, "Landroid/content/Intent;",
+            "addFlags", "Landroid/content/Intent;", ["I"],
+            268435456)
+        dex_panggil(konteks, "Landroid/content/Context;",
+            "startActivity", "V",
+            ["Landroid/content/Intent;"], konfirmasi)
+    } tangkap galat {
+        konteks = konteks
+    }
+    kembali kosong
+}

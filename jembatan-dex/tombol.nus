@@ -1,0 +1,363 @@
+// Bagian: lapisan Button Android asli transparan di atas
+// SurfaceView, sinkronisasi TalkBack, pengumuman, dan
+// gambar ulang. Enam puluh empat Button dibuat sekali;
+// tiap gambar program mendaftarkan tombolnya lewat
+// mentah_catat_tombol, lalu daftar disahkan dan hanya
+// slot yang berubah disentuh, sama seperti runtime C.
+
+// Nama metode intrinsik dex_* wajib literal teks di
+// backend, jadi nama dipilih satu-satu di sini; nama tak
+// dikenal diabaikan, sama seperti galat yang tertangkap.
+fungsi jb_view_int(view, nama, nilai) {
+    coba {
+        jika nama == "setImportantForAccessibility" {
+            dex_panggil(view, "Landroid/view/View;",
+                "setImportantForAccessibility", "V", ["I"],
+                nilai)
+        } kalau tidak jika nama == "setId" {
+            dex_panggil(view, "Landroid/view/View;", "setId",
+                "V", ["I"], nilai)
+        } kalau tidak jika nama == "setBackgroundColor" {
+            dex_panggil(view, "Landroid/view/View;",
+                "setBackgroundColor", "V", ["I"], nilai)
+        } kalau tidak jika nama == "setMinimumWidth" {
+            dex_panggil(view, "Landroid/view/View;",
+                "setMinimumWidth", "V", ["I"], nilai)
+        } kalau tidak jika nama == "setMinimumHeight" {
+            dex_panggil(view, "Landroid/view/View;",
+                "setMinimumHeight", "V", ["I"], nilai)
+        } kalau tidak jika nama == "setVisibility" {
+            dex_panggil(view, "Landroid/view/View;",
+                "setVisibility", "V", ["I"], nilai)
+        }
+    } tangkap galat {
+        nilai = nilai
+    }
+    kembali kosong
+}
+
+fungsi jb_view_bool(view, nama, nilai) {
+    coba {
+        jika nama == "setFocusable" {
+            dex_panggil(view, "Landroid/view/View;",
+                "setFocusable", "V", ["Z"], nilai)
+        } kalau tidak jika nama == "setClickable" {
+            dex_panggil(view, "Landroid/view/View;",
+                "setClickable", "V", ["Z"], nilai)
+        }
+    } tangkap galat {
+        nilai = nilai
+    }
+    kembali kosong
+}
+
+fungsi jb_buat_params(x, y, lebar, tinggi) {
+    isi params = kosong
+    coba {
+        params = dex_baru(
+            "Landroid/widget/FrameLayout$LayoutParams;",
+            ["I", "I"], lebar, tinggi)
+        dex_panggil(params,
+            "Landroid/view/ViewGroup$MarginLayoutParams;",
+            "setMargins", "V", ["I", "I", "I", "I"],
+            x, y, 0, 0)
+    } tangkap galat {
+        params = kosong
+    }
+    kembali params
+}
+
+fungsi jb_tambah_ke_akar(view, x, y, lebar, tinggi) {
+    isi params = jb_buat_params(x, y, lebar, tinggi)
+    jika params == kosong atau JB_AKAR == kosong {
+        kembali kosong
+    }
+    coba {
+        dex_panggil(JB_AKAR, "Landroid/view/ViewGroup;",
+            "addView", "V",
+            ["Landroid/view/View;",
+                "Landroid/view/ViewGroup$LayoutParams;"],
+            view, params)
+    } tangkap galat {
+        x = x
+    }
+    kembali kosong
+}
+
+// Buat FrameLayout akar, SurfaceView di bawah, dan 64
+// Button transparan di atasnya. Mengembalikan akar atau
+// kosong bila gagal; pemanggil memakai cadangan teks.
+fungsi jb_buat_lapisan(aktivitas, permukaan) {
+    isi akar = kosong
+    coba {
+        akar = dex_baru("Landroid/widget/FrameLayout;",
+            ["Landroid/content/Context;"], aktivitas)
+    } tangkap galat {
+        akar = kosong
+    }
+    jika akar == kosong { kembali kosong }
+    JB_AKAR = akar
+    // Akar dan permukaan bukan perhentian TalkBack; yang
+    // dijelajahi hanya Button asli di atas gambar.
+    jb_view_int(akar, "setImportantForAccessibility", 2)
+    jb_view_bool(akar, "setFocusable", salah)
+    jb_view_int(permukaan, "setImportantForAccessibility", 2)
+    jb_view_bool(permukaan, "setFocusable", salah)
+    jb_tambah_ke_akar(permukaan, 0, 0, 0 - 1, 0 - 1)
+
+    JB_PENDENGAR_KLIK = jb_buat_objek("PendengarKlik")
+    JB_PENDENGAR_SINKRON = jb_buat_objek("PendengarSinkron")
+    JB_PENDENGAR_GAMBAR = jb_buat_objek("PendengarGambar")
+    JB_TOMBOL_VIEW = []
+    JB_SINKRON_ELEMEN = []
+    JB_SINKRON_VALID = []
+    isi i = 0
+    selama i < 64 {
+        isi tombol = kosong
+        coba {
+            tombol = dex_baru("Landroid/widget/Button;",
+                ["Landroid/content/Context;"], aktivitas)
+        } tangkap galat {
+            tombol = kosong
+        }
+        tambah(JB_TOMBOL_VIEW, tombol)
+        tambah(JB_SINKRON_ELEMEN, kosong)
+        tambah(JB_SINKRON_VALID, salah)
+        jika tombol != kosong {
+            jb_view_int(tombol, "setId", 1000 + i)
+            jb_view_int(tombol, "setBackgroundColor", 0)
+            coba {
+                dex_panggil(tombol, "Landroid/widget/TextView;",
+                    "setTextColor", "V", ["I"], 0)
+                dex_panggil(tombol, "Landroid/widget/TextView;",
+                    "setMinWidth", "V", ["I"], 0)
+                dex_panggil(tombol, "Landroid/widget/TextView;",
+                    "setMinHeight", "V", ["I"], 0)
+                dex_panggil(tombol, "Landroid/view/View;",
+                    "setPadding", "V", ["I", "I", "I", "I"],
+                    0, 0, 0, 0)
+            } tangkap galat {
+                i = i
+            }
+            jb_view_int(tombol, "setMinimumWidth", 0)
+            jb_view_int(tombol, "setMinimumHeight", 0)
+            jb_view_bool(tombol, "setFocusable", benar)
+            jb_view_bool(tombol, "setClickable", benar)
+            jb_view_int(tombol,
+                "setImportantForAccessibility", 1)
+            jika JB_PENDENGAR_KLIK != kosong {
+                coba {
+                    dex_panggil(tombol, "Landroid/view/View;",
+                        "setOnClickListener", "V",
+                        ["Landroid/view/View$OnClickListener;"],
+                        JB_PENDENGAR_KLIK)
+                } tangkap galat {
+                    i = i
+                }
+            }
+            // Sentuhan langsung diteruskan ke sentuh program
+            // dan dikonsumsi, jadi klik tidak dobel; ketuk
+            // dua kali TalkBack adalah aksi klik tersendiri.
+            jika JB_PENDENGAR_SENTUH != kosong {
+                coba {
+                    dex_panggil(tombol, "Landroid/view/View;",
+                        "setOnTouchListener", "V",
+                        ["Landroid/view/View$OnTouchListener;"],
+                        JB_PENDENGAR_SENTUH)
+                } tangkap galat {
+                    i = i
+                }
+            }
+            jb_view_int(tombol, "setVisibility", 8)
+            jb_tambah_ke_akar(tombol, 0, 0, 1, 1)
+        }
+        i = i + 1
+    }
+    JB_SINKRON_TERTUNDA = salah
+    JB_GAMBAR_TERTUNDA = salah
+    kembali akar
+}
+
+fungsi jb_elemen_sama(a, b) {
+    jika a == kosong atau b == kosong { kembali salah }
+    kembali a[0] == b[0] dan a[1] == b[1] dan
+        a[2] == b[2] dan a[3] == b[3] dan a[4] == b[4]
+}
+
+// Sinkronkan daftar elemen sah ke Button asli. Pemanggil
+// memegang kunci dan berada di utas UI.
+fungsi jb_sinkronkan_view() {
+    jika JB_AKAR == kosong { kembali kosong }
+    isi i = 0
+    selama i < 64 {
+        isi tombol = JB_TOMBOL_VIEW[i]
+        isi elemen = kosong
+        jika i < panjang(JB_ELEMEN) { elemen = JB_ELEMEN[i] }
+        jika elemen == kosong {
+            jika tombol != kosong dan JB_SINKRON_VALID[i] {
+                jb_view_int(tombol, "setVisibility", 8)
+                JB_SINKRON_VALID[i] = salah
+            }
+        } kalau tidak jika tombol != kosong dan
+                bukan (JB_SINKRON_VALID[i] dan
+                    jb_elemen_sama(JB_SINKRON_ELEMEN[i],
+                        elemen)) {
+            isi params = jb_buat_params(elemen[0], elemen[1],
+                elemen[2], elemen[3])
+            jika params != kosong {
+                coba {
+                    dex_panggil(tombol, "Landroid/view/View;",
+                        "setLayoutParams", "V",
+                        ["Landroid/view/ViewGroup$LayoutParams;"],
+                        params)
+                    dex_panggil(tombol,
+                        "Landroid/widget/TextView;", "setText",
+                        "V", ["Ljava/lang/CharSequence;"],
+                        dex_teks_java(elemen[4]))
+                } tangkap galat {
+                    i = i
+                }
+            }
+            jb_view_int(tombol, "setVisibility", 0)
+            JB_SINKRON_ELEMEN[i] = elemen
+            JB_SINKRON_VALID[i] = benar
+        }
+        i = i + 1
+    }
+    JB_SINKRON_TERTUNDA = salah
+    kembali kosong
+}
+
+// Umumkan ke TalkBack dari utas UI. Sasaran tombol
+// pertama yang penting akses; akar hanya cadangan.
+fungsi jb_umumkan_sekarang(teks_umum) {
+    jika panjang(teks_umum) == 0 { kembali kosong }
+    isi sasaran = kosong
+    jika panjang(JB_TOMBOL_VIEW) > 0 {
+        sasaran = JB_TOMBOL_VIEW[0]
+    }
+    jika sasaran == kosong { sasaran = JB_AKAR }
+    jika sasaran == kosong { sasaran = JB_PERMUKAAN }
+    jika sasaran == kosong { kembali kosong }
+    coba {
+        dex_panggil(sasaran, "Landroid/view/View;",
+            "announceForAccessibility", "V",
+            ["Ljava/lang/CharSequence;"],
+            dex_teks_java(teks_umum))
+    } tangkap galat {
+        teks_umum = teks_umum
+    }
+    kembali kosong
+}
+
+// Runnable sinkron: sinkronkan Button lalu umumkan yang
+// tertunda, urutan sama seperti runtime C.
+fungsi jb_sinkron_jalan() {
+    jb_kunci()
+    coba {
+        jb_sinkronkan_view()
+    } tangkap galat {
+        JB_SINKRON_TERTUNDA = salah
+    }
+    isi umum = ""
+    jika JB_UMUM_TERTUNDA {
+        umum = JB_UMUM_TEKS
+        JB_UMUM_TERTUNDA = salah
+    }
+    jb_lepas_kunci()
+    jika panjang(umum) > 0 { jb_umumkan_sekarang(umum) }
+    kembali kosong
+}
+
+fungsi jb_di_utas_ui() {
+    isi hasil = salah
+    coba {
+        isi looper_utama = dex_statis("Landroid/os/Looper;",
+            "getMainLooper", "Landroid/os/Looper;", [])
+        isi looper_saya = dex_statis("Landroid/os/Looper;",
+            "myLooper", "Landroid/os/Looper;", [])
+        hasil = looper_saya != kosong dan
+            dex_panggil(looper_saya, "Ljava/lang/Object;",
+                "equals", "Z", ["Ljava/lang/Object;"],
+                looper_utama)
+    } tangkap galat {
+        hasil = salah
+    }
+    kembali hasil
+}
+
+// Jadwalkan sinkron: langsung di utas UI, diposkan lewat
+// View.post dari utas lain. Pos gagal tidak mengunci
+// sinkronisasi selamanya.
+fungsi jb_jadwalkan_sinkron() {
+    jika JB_AKAR == kosong { kembali kosong }
+    jika jb_di_utas_ui() {
+        jb_sinkron_jalan()
+        kembali kosong
+    }
+    jika JB_SINKRON_TERTUNDA atau
+            JB_PENDENGAR_SINKRON == kosong {
+        kembali kosong
+    }
+    JB_SINKRON_TERTUNDA = benar
+    isi terposting = salah
+    coba {
+        terposting = dex_panggil(JB_AKAR,
+            "Landroid/view/View;", "post", "Z",
+            ["Ljava/lang/Runnable;"], JB_PENDENGAR_SINKRON)
+    } tangkap galat {
+        terposting = salah
+    }
+    jika bukan terposting { JB_SINKRON_TERTUNDA = salah }
+    kembali kosong
+}
+
+fungsi mentah_sinkron() {
+    jb_jadwalkan_sinkron()
+    kembali kosong
+}
+
+// Pengumuman tertunda diposkan ke UI lewat sinkron.
+fungsi mentah_umumkan(teks_umum) {
+    JB_UMUM_TEKS = jb_potong_byte(teks_umum, 511)
+    JB_UMUM_TERTUNDA = benar
+    jb_jadwalkan_sinkron()
+    kembali kosong
+}
+
+fungsi jb_gambar_jalan() {
+    jb_kunci()
+    JB_GAMBAR_TERTUNDA = salah
+    coba {
+        jb_gambar_ulang_dalam()
+    } tangkap galat {
+        JB_PERLU_GAMBAR = benar
+    }
+    jb_lepas_kunci()
+    kembali kosong
+}
+
+// Gambar ulang: langsung di utas UI, diposkan dari utas
+// latar unduhan dan penerima.
+fungsi mentah_gambar_ulang() {
+    JB_PERLU_GAMBAR = benar
+    jika jb_di_utas_ui() {
+        jb_gambar_jalan()
+        kembali kosong
+    }
+    jika JB_AKAR == kosong atau JB_GAMBAR_TERTUNDA atau
+            JB_PENDENGAR_GAMBAR == kosong {
+        kembali kosong
+    }
+    JB_GAMBAR_TERTUNDA = benar
+    isi terposting = salah
+    coba {
+        terposting = dex_panggil(JB_AKAR,
+            "Landroid/view/View;", "post", "Z",
+            ["Ljava/lang/Runnable;"], JB_PENDENGAR_GAMBAR)
+    } tangkap galat {
+        terposting = salah
+    }
+    jika bukan terposting { JB_GAMBAR_TERTUNDA = salah }
+    kembali kosong
+}

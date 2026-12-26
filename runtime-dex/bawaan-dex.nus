@@ -1,0 +1,232 @@
+// Runtime DEX Bahasa Nusantara sendiri.
+// Bagian: fungsi bawaan dasar dan angka, semantik persis
+// panggil_bawaan VM C termasuk nilai bawaan argumen yang
+// kurang dan hasil untuk jenis yang tidak cocok.
+
+fungsi bawaan_cetak(args) {
+    isi bagian = dex_baru("Ljava/util/ArrayList;", [])
+    isi i = 0
+    isi n = ukuran_daftar(args)
+    selama i < n {
+        dex_panggil(bagian, "Ljava/util/ArrayList;", "add",
+            "Z", ["Ljava/lang/Object;"],
+            teks_dari_nilai(ambil_daftar(args, i)))
+        i = i + 1
+    }
+    isi baris = gabung_byte(gabung_daftar_teks(bagian, " "),
+        "\n")
+    isi keluar = dex_sfield("Ljava/lang/System;", "out",
+        "Ljava/io/PrintStream;")
+    dex_panggil(keluar, "Ljava/io/PrintStream;", "write",
+        "V", ["[B"], byte_dari_nilai(baris))
+    dex_panggil(keluar, "Ljava/io/PrintStream;", "flush",
+        "V", [])
+    kembali kosong
+}
+
+fungsi bawaan_panjang(args) {
+    jika ukuran_daftar(args) < 1 {
+        kembali 0
+    }
+    isi v = ambil_daftar(args, 0)
+    jika adalah_teks(v) {
+        kembali panjang_byte_nilai(v)
+    }
+    jika adalah_daftar(v) {
+        kembali ukuran_daftar(v)
+    }
+    jika adalah_kamus(v) {
+        kembali ukuran_kamus(v)
+    }
+    kembali 0
+}
+
+fungsi bawaan_teks(args) {
+    jika ukuran_daftar(args) >= 1 {
+        kembali teks_dari_nilai(ambil_daftar(args, 0))
+    }
+    kembali ""
+}
+
+fungsi bawaan_angka(args) {
+    kembali arg_angka_dex(args, 0)
+}
+
+fungsi bawaan_rentang(args) {
+    isi a = potong_angka(arg_angka_dex(args, 0))
+    isi b = potong_angka(arg_angka_dex(args, 1))
+    jika b - a > 1000000 {
+        b = a + 1000000
+    }
+    isi hasil = dex_baru("Ljava/util/ArrayList;", [])
+    isi i = a
+    selama i < b {
+        dex_panggil(hasil, "Ljava/util/ArrayList;", "add",
+            "Z", ["Ljava/lang/Object;"], i)
+        i = i + 1
+    }
+    kembali hasil
+}
+
+fungsi bawaan_kamus(args) {
+    kembali dex_baru("Ljava/util/LinkedHashMap;", [])
+}
+
+fungsi bawaan_hapus(args) {
+    jika ukuran_daftar(args) >= 2 dan
+            adalah_kamus(ambil_daftar(args, 0)) dan
+            adalah_teks(ambil_daftar(args, 1)) {
+        isi wadah = ambil_daftar(args, 0)
+        isi kunci = kunci_string(ambil_daftar(args, 1))
+        isi ada_kunci = dex_panggil(wadah,
+            "Ljava/util/LinkedHashMap;", "containsKey", "Z",
+            ["Ljava/lang/Object;"], kunci)
+        jika ada_kunci {
+            dex_panggil(wadah, "Ljava/util/LinkedHashMap;",
+                "remove", "Ljava/lang/Object;",
+                ["Ljava/lang/Object;"], kunci)
+            kembali benar
+        }
+    }
+    kembali salah
+}
+
+fungsi bawaan_kunci(args) {
+    jika ukuran_daftar(args) >= 1 dan
+            adalah_kamus(ambil_daftar(args, 0)) {
+        kembali kunci_kamus(ambil_daftar(args, 0))
+    }
+    kembali dex_baru("Ljava/util/ArrayList;", [])
+}
+
+fungsi bawaan_ada(args) {
+    jika ukuran_daftar(args) >= 2 dan
+            adalah_kamus(ambil_daftar(args, 0)) dan
+            adalah_teks(ambil_daftar(args, 1)) {
+        kembali dex_panggil(ambil_daftar(args, 0),
+            "Ljava/util/LinkedHashMap;", "containsKey", "Z",
+            ["Ljava/lang/Object;"],
+            kunci_string(ambil_daftar(args, 1)))
+    }
+    kembali salah
+}
+
+fungsi bawaan_tambah(args) {
+    jika ukuran_daftar(args) >= 2 dan
+            adalah_daftar(ambil_daftar(args, 0)) {
+        dex_panggil(ambil_daftar(args, 0),
+            "Ljava/util/ArrayList;", "add", "Z",
+            ["Ljava/lang/Object;"], ambil_daftar(args, 1))
+        kembali ambil_daftar(args, 0)
+    }
+    kembali kosong
+}
+
+// Angka skalar: argumen kurang memberi 0 seperti VM C,
+// kecuali fungsi dua argumen yang argumen keduanya 0.
+fungsi bawaan_mutlak(args) {
+    kembali mutlak_angka(arg_angka_dex(args, 0))
+}
+
+fungsi bawaan_akar(args) {
+    isi x = arg_angka_dex(args, 0)
+    jika x < 0 {
+        kembali 0
+    }
+    kembali dex_statis("Ljava/lang/Math;", "sqrt", "D",
+        ["D"], x)
+}
+
+fungsi bawaan_pangkat(args) {
+    kembali dex_statis("Ljava/lang/Math;", "pow", "D",
+        ["D", "D"], arg_angka_dex(args, 0),
+        arg_angka_dex(args, 1))
+}
+
+fungsi bawaan_lantai(args) {
+    kembali lantai_angka(arg_angka_dex(args, 0))
+}
+
+fungsi bawaan_bulat(args) {
+    isi x = arg_angka_dex(args, 0)
+    jika x >= 0 {
+        kembali lantai_angka(x + 0.5)
+    }
+    kembali dex_angka_neg(lantai_angka(
+        dex_angka_neg(x) + 0.5))
+}
+
+fungsi bawaan_min(args) {
+    isi x = arg_angka_dex(args, 0)
+    isi y = arg_angka_dex(args, 1)
+    jika x < y {
+        kembali x
+    }
+    kembali y
+}
+
+fungsi bawaan_maks(args) {
+    isi x = arg_angka_dex(args, 0)
+    isi y = arg_angka_dex(args, 1)
+    jika x > y {
+        kembali x
+    }
+    kembali y
+}
+
+fungsi bawaan_sinus(args) {
+    kembali dex_statis("Ljava/lang/Math;", "sin", "D",
+        ["D"], arg_angka_dex(args, 0))
+}
+
+fungsi bawaan_kosinus(args) {
+    kembali dex_statis("Ljava/lang/Math;", "cos", "D",
+        ["D"], arg_angka_dex(args, 0))
+}
+
+fungsi bawaan_batas_angka(args) {
+    isi x = arg_angka_dex(args, 0)
+    isi bawah = arg_angka_dex(args, 1)
+    isi atas = arg_angka_dex(args, 2)
+    jika x < bawah {
+        kembali bawah
+    }
+    jika x > atas {
+        kembali atas
+    }
+    kembali x
+}
+
+fungsi bawaan_tanda_angka(args) {
+    isi x = arg_angka_dex(args, 0)
+    jika x < 0 {
+        kembali -1
+    }
+    jika x > 0 {
+        kembali 1
+    }
+    kembali 0
+}
+
+fungsi bawaan_logaritma(args) {
+    isi x = arg_angka_dex(args, 0)
+    jika x > 0 {
+        kembali dex_statis("Ljava/lang/Math;", "log", "D",
+            ["D"], x)
+    }
+    kembali 0
+}
+
+fungsi bawaan_eksponen(args) {
+    isi x = arg_angka_dex(args, 0)
+    jika x > 709.782712893384 {
+        kembali 0
+    }
+    kembali dex_statis("Ljava/lang/Math;", "exp", "D",
+        ["D"], x)
+}
+
+fungsi bawaan_tangen(args) {
+    kembali dex_statis("Ljava/lang/Math;", "tan", "D",
+        ["D"], arg_angka_dex(args, 0))
+}

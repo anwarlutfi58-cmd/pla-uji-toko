@@ -1,0 +1,349 @@
+// Jembatan Android Bahasa Nusantara untuk PlaUjiToko,
+// tahap 3 APK tanpa C. Bagian: keadaan bersama dan
+// pembantu kecil. Berkas ini dan berkas mentah_* lain
+// dimasukkan sesudah runtime-nusantara (byte, nilai, json,
+// bawaan, muat, vm, opcode) dan mesin-toko; nama mentah_*
+// sama persis dengan uji-mesin/jembatan-tiruan.nus.
+//
+// Antarmuka intrinsik DEX yang diasumsikan (backend agen
+// lain): dex_baru(kelas, [param...], arg...),
+// dex_panggil(obj, kelas, nama, kembali, [param...],
+// arg...), dex_statis(kelas, nama, kembali, [param...],
+// arg...), dex_field(obj, kelas, nama, jenis),
+// dex_atur_field(obj, kelas, nama, jenis, nilai),
+// dex_sfield(kelas, nama, jenis),
+// dex_atur_sfield(kelas, nama, jenis, nilai),
+// dex_instanceof(obj, kelas), dex_cast(obj, kelas),
+// dex_larik_baru(jenis, panjang), dex_larik_panjang(larik),
+// dex_larik_ambil(larik, indeks, jenis_unsur),
+// dex_larik_atur(larik, indeks, nilai, jenis_unsur),
+// dex_kosong(),
+// dex_teks_java(teks) menjadi String,
+// dex_dari_java(String) menjadi teks. Kelas dan jenis
+// ditulis deskriptor DEX, mis. "Landroid/view/View;".
+// Angka kembali primitif (int/long/float/double) dianggap
+// angka Double, boolean dianggap Boolean, void kosong,
+// unsur larik primitif dianggap angka. Teks adalah kelas
+// Teks berisi larik byte, deskriptornya ditulis
+// "L{paket}/Teks;" dan diganti backend dengan paket
+// aplikasi, sama seperti runtime-dex; satu-satunya tempat
+// bentuk itu dipakai adalah jb_byte_ke_teks dan
+// jb_teks_ke_byte di bawah.
+//
+// Satu kunci rekursif menjaga seluruh keadaan bersama,
+// mesin-toko, dan VM tamu, sama seperti mutex rekursif
+// runtime C. Pekerjaan jaringan dan salin berkas melepas
+// kunci selama menunggu, lalu memasangnya lagi dengan
+// jumlah pegangan yang sama.
+
+isi JB_KUNCI = dex_baru(
+    "Ljava/util/concurrent/locks/ReentrantLock;", [])
+// Semaphore satu izin untuk potongan unduhan dan tugas
+// internet: kunci internet boleh dilepas utas penunggu
+// sesudah batas tunggu lewat, yang tidak boleh pada
+// kunci rekursif milik satu utas.
+isi JB_KUNCI_POTONGAN = dex_baru(
+    "Ljava/util/concurrent/Semaphore;", ["I"], 1)
+isi JB_KUNCI_INTERNET = dex_baru(
+    "Ljava/util/concurrent/Semaphore;", ["I"], 1)
+
+isi JB_KONTEKS = kosong
+isi JB_AKTIVITAS = kosong
+isi JB_PAKET = ""
+isi JB_SDK = 0
+isi JB_SIAP = salah
+isi JB_AWAL_SUDAH = salah
+
+isi JB_LEBAR = 0
+isi JB_TINGGI = 0
+isi JB_PERMUKAAN = kosong
+isi JB_AKAR = kosong
+isi JB_BITMAP = kosong
+isi JB_KANVAS = kosong
+isi JB_CAT = kosong
+isi JB_KOTAK_RECTF = kosong
+isi JB_TOMBOL_VIEW = []
+isi JB_PENDENGAR_SENTUH = kosong
+isi JB_PENDENGAR_PERMUKAAN = kosong
+isi JB_PENDENGAR_KLIK = kosong
+isi JB_PENDENGAR_SINKRON = kosong
+isi JB_PENDENGAR_GAMBAR = kosong
+isi JB_ELEMEN = []
+isi JB_ELEMEN_BARU = []
+isi JB_SINKRON_ELEMEN = []
+isi JB_SINKRON_VALID = []
+isi JB_STATUS_AKSES = ""
+isi JB_SEDANG_MENGGAMBAR = salah
+isi JB_PERLU_GAMBAR = benar
+isi JB_FRAME_TERPOSTING = salah
+isi JB_SINKRON_TERTUNDA = salah
+isi JB_GAMBAR_TERTUNDA = salah
+isi JB_UMUM_TEKS = ""
+isi JB_UMUM_TERTUNDA = salah
+isi JB_KONFIRMASI = kosong
+
+isi JB_VM_SIAP = salah
+isi JB_UTAMA_SUDAH = salah
+isi JB_PESAN_GALAT = ""
+
+isi JB_UNDUH_SAMBUNGAN = kosong
+isi JB_UNDUH_ALIRAN = kosong
+isi JB_UNDUH_BERKAS = kosong
+isi JB_UNDUH_PENYANGGA = kosong
+isi JB_UNDUH_SESI_BARU = salah
+isi JB_UNDUH_UTAS_JALAN = salah
+isi JB_UNDUH_BUKA_URL = ""
+isi JB_UNDUH_BUKA_RENTANG = ""
+isi JB_UNDUH_BUKA_SAMBUNG = 0
+isi JB_UNDUH_BUKA_BACA = 0
+isi JB_UNDUH_BUKA_HASIL = ""
+
+isi JB_INTERNET_URL = ""
+isi JB_INTERNET_HASIL = ""
+isi JB_INTERNET_UTAS_TUNGGU = kosong
+isi JB_PERIKSA_ANTRIAN = []
+
+fungsi jb_kunci() {
+    dex_panggil(JB_KUNCI,
+        "Ljava/util/concurrent/locks/ReentrantLock;",
+        "lock", "V", [])
+    kembali kosong
+}
+
+fungsi jb_lepas_kunci() {
+    dex_panggil(JB_KUNCI,
+        "Ljava/util/concurrent/locks/ReentrantLock;",
+        "unlock", "V", [])
+    kembali kosong
+}
+
+// Lepas semua pegangan kunci utama, kembali jumlahnya.
+fungsi jb_kunci_lepas_sementara() {
+    isi jumlah = dex_panggil(JB_KUNCI,
+        "Ljava/util/concurrent/locks/ReentrantLock;",
+        "getHoldCount", "I", [])
+    isi i = 0
+    selama i < jumlah {
+        jb_lepas_kunci()
+        i = i + 1
+    }
+    kembali jumlah
+}
+
+fungsi jb_kunci_pasang_lagi(jumlah) {
+    isi i = 0
+    selama i < jumlah {
+        jb_kunci()
+        i = i + 1
+    }
+    kembali kosong
+}
+
+fungsi jb_int(x) {
+    jika x != x { kembali 0 }
+    jika x >= 0 { kembali lantai(x) }
+    kembali 0 - lantai(0 - x)
+}
+
+fungsi jb_bulat(x) {
+    jika bukan (x > 0 - 1000000) { kembali 0 - 1000000 }
+    jika x > 1000000 { kembali 1000000 }
+    kembali lantai(x + 0.5)
+}
+
+fungsi jb_jepit(x, bawah, atas) {
+    jika x < bawah { kembali bawah }
+    jika x > atas { kembali atas }
+    kembali x
+}
+
+// Warna ARGB sebagai int bertanda agar tidak meluber.
+fungsi jb_warna(r, g, b) {
+    isi rr = jb_jepit(jb_int(r), 0, 255)
+    isi gg = jb_jepit(jb_int(g), 0, 255)
+    isi bb = jb_jepit(jb_int(b), 0, 255)
+    kembali 0 - 16777216 + rr * 65536 + gg * 256 + bb
+}
+
+fungsi jb_potong_byte(teks_sumber, maks) {
+    jika panjang(teks_sumber) > maks {
+        kembali potong_teks(teks_sumber, 0, maks)
+    }
+    kembali teks_sumber
+}
+
+// Satu-satunya tempat bentuk teks sebagai kelas Teks
+// berisi larik byte dipakai di jembatan ini.
+fungsi jb_byte_ke_teks(larik_byte) {
+    kembali dex_baru("L{paket}/Teks;", ["[B"], larik_byte)
+}
+
+fungsi jb_teks_ke_byte(teks_sumber) {
+    kembali dex_field(teks_sumber, "L{paket}/Teks;", "b",
+        "[B")
+}
+
+fungsi jb_sdk() {
+    jika JB_SDK > 0 { kembali JB_SDK }
+    coba {
+        JB_SDK = dex_sfield("Landroid/os/Build$VERSION;",
+            "SDK_INT", "I")
+    } tangkap galat {
+        JB_SDK = 0
+    }
+    kembali JB_SDK
+}
+
+// Inisialisasi global sekali saja, sebelum jb_* pertama:
+// Bantu.__awal() lalu Program.__awal() (pernyataan tingkat
+// atas runtime, mesin, dan jembatan, termasuk kunci di
+// atas). Kelas Android memanggil ini paling awal di tiap
+// pintu masuknya, jadi penerima dingin yang belum pernah
+// menjalankan utama program tamu tetap siap. Panggilan
+// berikutnya tidak mengulang dan tidak mereset keadaan.
+fungsi jb_awal_sekali() {
+    jika JB_AWAL_SUDAH == benar { kembali kosong }
+    dex_statis("L{paket}/Bantu;", "__awal",
+        "Ljava/lang/Object;", [])
+    dex_statis("L{paket}/Program;", "__awal",
+        "Ljava/lang/Object;", [])
+    JB_AWAL_SUDAH = benar
+    kembali kosong
+}
+
+// Catat konteks (konteks aplikasi) dan paket sendiri.
+// Dipanggil tiap pintu masuk; aman diulang.
+fungsi jb_siapkan(konteks) {
+    jb_awal_sekali()
+    siapkan_peta_byte()
+    jika konteks == kosong { kembali kosong }
+    coba {
+        isi aplikasi = dex_panggil(konteks,
+            "Landroid/content/Context;",
+            "getApplicationContext", "Landroid/content/Context;",
+            [])
+        jika aplikasi != kosong { JB_KONTEKS = aplikasi }
+        kalau tidak { JB_KONTEKS = konteks }
+    } tangkap galat {
+        JB_KONTEKS = konteks
+    }
+    coba {
+        isi nama = dex_panggil(konteks,
+            "Landroid/content/Context;", "getPackageName",
+            "Ljava/lang/String;", [])
+        jika nama != kosong {
+            JB_PAKET = dex_dari_java(nama)
+        }
+    } tangkap galat {
+        JB_PAKET = JB_PAKET
+    }
+    jb_sdk()
+    JB_SIAP = benar
+    kembali kosong
+}
+
+fungsi jb_konteks() {
+    jika JB_AKTIVITAS != kosong { kembali JB_AKTIVITAS }
+    kembali JB_KONTEKS
+}
+
+fungsi jb_paket_sendiri() {
+    jika panjang(JB_PAKET) > 0 { kembali JB_PAKET }
+    isi konteks = jb_konteks()
+    jika konteks == kosong { kembali "" }
+    coba {
+        isi nama = dex_panggil(konteks,
+            "Landroid/content/Context;", "getPackageName",
+            "Ljava/lang/String;", [])
+        jika nama != kosong {
+            JB_PAKET = dex_dari_java(nama)
+        }
+    } tangkap galat {
+        JB_PAKET = ""
+    }
+    kembali JB_PAKET
+}
+
+// Nama kelas paket kita, mis. id.pla.ujitoko.MainActivity.
+fungsi jb_nama_kelas(nama) {
+    kembali jb_paket_sendiri() + "." + nama
+}
+
+fungsi jb_layanan(nama) {
+    isi konteks = jb_konteks()
+    jika konteks == kosong { kembali kosong }
+    isi hasil = kosong
+    coba {
+        hasil = dex_panggil(konteks,
+            "Landroid/content/Context;", "getSystemService",
+            "Ljava/lang/Object;", ["Ljava/lang/String;"],
+            dex_teks_java(nama))
+    } tangkap galat {
+        hasil = kosong
+    }
+    kembali hasil
+}
+
+fungsi jb_pm() {
+    isi konteks = jb_konteks()
+    jika konteks == kosong { kembali kosong }
+    isi hasil = kosong
+    coba {
+        hasil = dex_panggil(konteks,
+            "Landroid/content/Context;", "getPackageManager",
+            "Landroid/content/pm/PackageManager;", [])
+    } tangkap galat {
+        hasil = kosong
+    }
+    kembali hasil
+}
+
+// Buat objek kelas kita lewat nama paket aktif, tanpa
+// bergantung paket uji atau paket resmi.
+fungsi jb_buat_objek(nama) {
+    isi kelas_java = kosong
+    coba {
+        kelas_java = dex_statis("Ljava/lang/Class;",
+            "forName", "Ljava/lang/Class;",
+            ["Ljava/lang/String;"],
+            dex_teks_java(jb_nama_kelas(nama)))
+    } tangkap galat {
+        kelas_java = kosong
+    }
+    jika kelas_java == kosong { kembali kosong }
+    isi hasil = kosong
+    coba {
+        hasil = dex_panggil(kelas_java, "Ljava/lang/Class;",
+            "newInstance", "Ljava/lang/Object;", [])
+    } tangkap galat {
+        hasil = kosong
+    }
+    kembali hasil
+}
+
+fungsi jb_utas_baru(pendengar, nama) {
+    isi utas = kosong
+    coba {
+        utas = dex_baru("Ljava/lang/Thread;",
+            ["Ljava/lang/Runnable;"], pendengar)
+        dex_panggil(utas, "Ljava/lang/Thread;", "setName",
+            "V", ["Ljava/lang/String;"], dex_teks_java(nama))
+        dex_panggil(utas, "Ljava/lang/Thread;", "setDaemon",
+            "V", ["Z"], benar)
+        dex_panggil(utas, "Ljava/lang/Thread;", "start",
+            "V", [])
+    } tangkap galat {
+        utas = kosong
+    }
+    kembali utas
+}
+
+fungsi jb_tidur(ms) {
+    coba {
+        dex_statis("Ljava/lang/Thread;", "sleep", "V",
+            ["J"], ms)
+    } tangkap galat {
+        ms = ms
+    }
+    kembali kosong
+}

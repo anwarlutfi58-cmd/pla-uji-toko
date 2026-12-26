@@ -1,0 +1,363 @@
+// Runtime DEX Bahasa Nusantara sendiri.
+// Bagian: angka. Format teks angka persis VM C (bilangan
+// bulat di bawah 1e15 sebagai desimal penuh, selain itu
+// printf %g enam digit berarti) dan urai teks angka persis
+// strtod C (awalan sah terpanjang, sisanya diabaikan).
+
+fungsi lantai_angka(x) {
+    kembali dex_statis("Ljava/lang/Math;", "floor", "D",
+        ["D"], x)
+}
+
+fungsi mutlak_angka(x) {
+    kembali dex_statis("Ljava/lang/Math;", "abs", "D",
+        ["D"], x)
+}
+
+// Potong ke arah nol seperti cast (long long) C.
+fungsi potong_angka(x) {
+    jika x >= 0 {
+        kembali lantai_angka(x)
+    }
+    kembali dex_angka_neg(lantai_angka(dex_angka_neg(x)))
+}
+
+fungsi bagi_potong(a, b) {
+    kembali potong_angka(dex_angka_bagi(a, b))
+}
+
+fungsi bagi_bawah(a, b) {
+    kembali lantai_angka(dex_angka_bagi(a, b))
+}
+
+// Teks dari daftar kode byte angka.
+fungsi teks_dari_kode(daftar_kode) {
+    isi n = ukuran_daftar(daftar_kode)
+    isi arr = dex_larik_baru("[B", n)
+    isi i = 0
+    selama i < n {
+        dex_larik_atur(arr, i, ambil_daftar(daftar_kode, i),
+            "B")
+        i = i + 1
+    }
+    kembali teks_dari_byte(arr)
+}
+
+// Desimal bilangan bulat tepat, x sudah bulat dan |x| < 1e15
+// atau bilangan kecil untuk eksponen.
+fungsi teks_bulat(x) {
+    jika dex_angka_sama(x, 0) {
+        kembali "0"
+    }
+    isi tanda = ""
+    isi n = x
+    jika x < 0 {
+        tanda = "-"
+        n = dex_angka_neg(x)
+    }
+    isi kode = dex_baru("Ljava/util/ArrayList;", [])
+    selama n > 0 {
+        isi sisa = dex_angka_modulo(n, 10)
+        dex_panggil(kode, "Ljava/util/ArrayList;", "add",
+            "Z", ["Ljava/lang/Object;"], 48 + sisa)
+        n = lantai_angka(dex_angka_bagi(n, 10))
+    }
+    isi balik = dex_baru("Ljava/util/ArrayList;", [])
+    isi i = ukuran_daftar(kode) - 1
+    selama i >= 0 {
+        dex_panggil(balik, "Ljava/util/ArrayList;", "add",
+            "Z", ["Ljava/lang/Object;"],
+            ambil_daftar(kode, i))
+        i = i - 1
+    }
+    kembali gabung_byte(tanda, teks_dari_kode(balik))
+}
+
+// Buang nol di ujung sesudah titik desimal, lalu titiknya.
+fungsi pangkas_nol_akhir(t) {
+    isi arr = byte_dari_nilai(t)
+    isi n = dex_larik_panjang(arr)
+    isi ada_titik = salah
+    isi i = 0
+    selama i < n {
+        jika dex_larik_ambil(arr, i, "B") == 46 {
+            ada_titik = benar
+        }
+        i = i + 1
+    }
+    jika bukan ada_titik {
+        kembali t
+    }
+    selama n > 0 dan dex_larik_ambil(arr, n - 1, "B") == 48 {
+        n = n - 1
+    }
+    jika n > 0 dan dex_larik_ambil(arr, n - 1, "B") == 46 {
+        n = n - 1
+    }
+    kembali potong_byte(t, 0, n)
+}
+
+fungsi format_angka(x) {
+    jika x != x {
+        kembali "nan"
+    }
+    jika dex_angka_sama(dex_angka_kali(x, 2), x) dan
+            bukan dex_angka_sama(x, 0) {
+        jika x < 0 {
+            kembali "-inf"
+        }
+        kembali "inf"
+    }
+    jika dex_angka_sama(lantai_angka(x), x) dan
+            mutlak_angka(x) < 1000000000000000 {
+        kembali teks_bulat(x)
+    }
+    // printf %g: enam digit berarti, dibulatkan ke genap
+    // terdekat dari nilai biner tepat. BigDecimal dari
+    // double menyimpan nilai tepat itu.
+    isi bd = dex_baru("Ljava/math/BigDecimal;", ["D"], x)
+    isi mc = dex_baru("Ljava/math/MathContext;",
+        ["I", "Ljava/math/RoundingMode;"], 6,
+        dex_sfield("Ljava/math/RoundingMode;", "HALF_EVEN",
+            "Ljava/math/RoundingMode;"))
+    isi r = dex_panggil(bd, "Ljava/math/BigDecimal;",
+        "round", "Ljava/math/BigDecimal;",
+        ["Ljava/math/MathContext;"], mc)
+    isi presisi = dex_panggil(r, "Ljava/math/BigDecimal;",
+        "precision", "I", [])
+    isi skala = dex_panggil(r, "Ljava/math/BigDecimal;",
+        "scale", "I", [])
+    isi eksponen = presisi - skala - 1
+    jika eksponen >= -4 dan eksponen < 6 {
+        isi polos = dari_java(dex_panggil(r,
+            "Ljava/math/BigDecimal;", "toPlainString",
+            "Ljava/lang/String;", []))
+        kembali pangkas_nol_akhir(polos)
+    }
+    isi utuh = dex_panggil(r, "Ljava/math/BigDecimal;",
+        "unscaledValue", "Ljava/math/BigInteger;", [])
+    isi mutlak = dex_panggil(utuh, "Ljava/math/BigInteger;",
+        "abs", "Ljava/math/BigInteger;", [])
+    isi digit = dari_java(dex_panggil(mutlak,
+        "Ljava/math/BigInteger;", "toString",
+        "Ljava/lang/String;", []))
+    isi mantisa = potong_byte(digit, 0, 1)
+    isi sisa_digit = pangkas_nol_akhir(gabung_byte("0.",
+        potong_byte(digit, 1, panjang_byte_nilai(digit))))
+    jika panjang_byte_nilai(sisa_digit) > 1 {
+        mantisa = gabung_byte(mantisa, potong_byte(
+            sisa_digit, 1, panjang_byte_nilai(sisa_digit)))
+    }
+    isi tanda = ""
+    jika x < 0 {
+        tanda = "-"
+    }
+    isi tanda_eksponen = "+"
+    isi nilai_eksponen = eksponen
+    jika eksponen < 0 {
+        tanda_eksponen = "-"
+        nilai_eksponen = dex_angka_neg(eksponen)
+    }
+    isi teks_eksponen = teks_bulat(nilai_eksponen)
+    jika panjang_byte_nilai(teks_eksponen) < 2 {
+        teks_eksponen = gabung_byte("0", teks_eksponen)
+    }
+    kembali gabung_byte(tanda, gabung_byte(mantisa,
+        gabung_byte("e", gabung_byte(tanda_eksponen,
+            teks_eksponen))))
+}
+
+// Potong byte teks dari awal sampai akhir (dijepit).
+fungsi potong_byte(t, awal, akhir) {
+    isi arr = byte_dari_nilai(t)
+    isi n = dex_larik_panjang(arr)
+    isi a = potong_angka(awal)
+    isi b = potong_angka(akhir)
+    jika a < 0 {
+        a = 0
+    }
+    jika a > n {
+        a = n
+    }
+    jika b < 0 {
+        b = 0
+    }
+    jika b > n {
+        b = n
+    }
+    jika b < a {
+        b = a
+    }
+    isi hasil = dex_larik_baru("[B", b - a)
+    dex_statis("Ljava/lang/System;", "arraycopy", "V",
+        ["Ljava/lang/Object;", "I", "Ljava/lang/Object;",
+         "I", "I"], arr, a, hasil, 0, b - a)
+    kembali teks_dari_byte(hasil)
+}
+
+fungsi adalah_digit_byte(c) {
+    kembali c >= 48 dan c <= 57
+}
+
+fungsi adalah_hex_byte(c) {
+    kembali (c >= 48 dan c <= 57) atau
+        (c >= 65 dan c <= 70) atau (c >= 97 dan c <= 102)
+}
+
+fungsi huruf_kecil_byte(c) {
+    jika c >= 65 dan c <= 90 {
+        kembali c + 32
+    }
+    kembali c
+}
+
+// Apakah byte teks mulai posisi i sama dengan kata ASCII
+// huruf kecil, tanpa peka huruf besar/kecil.
+fungsi cocok_kata(t, i, kata) {
+    isi n = panjang_byte_nilai(t)
+    isi m = panjang_byte_nilai(kata)
+    jika i + m > n {
+        kembali salah
+    }
+    isi j = 0
+    selama j < m {
+        jika huruf_kecil_byte(byte_pada_nilai(t, i + j)) !=
+                byte_pada_nilai(kata, j) {
+            kembali salah
+        }
+        j = j + 1
+    }
+    kembali benar
+}
+
+// strtod C: lewati spasi, tanda, lalu inf/nan/heksadesimal/
+// desimal; berhenti di awalan sah terpanjang; tanpa
+// konversi hasilnya 0.
+fungsi urai_angka(t) {
+    isi n = panjang_byte_nilai(t)
+    isi i = 0
+    isi masih_spasi = benar
+    selama masih_spasi dan i < n {
+        isi c = byte_pada_nilai(t, i)
+        jika c == 32 atau c == 9 atau c == 10 atau
+                c == 11 atau c == 12 atau c == 13 {
+            i = i + 1
+        } kalau tidak {
+            masih_spasi = salah
+        }
+    }
+    isi mulai = i
+    isi negatif = salah
+    jika i < n {
+        isi c = byte_pada_nilai(t, i)
+        jika c == 43 atau c == 45 {
+            negatif = c == 45
+            i = i + 1
+        }
+    }
+    jika cocok_kata(t, i, "inf") {
+        isi hasil_inf = dex_angka_bagi(1, 0)
+        jika negatif {
+            kembali dex_angka_neg(hasil_inf)
+        }
+        kembali hasil_inf
+    }
+    jika cocok_kata(t, i, "nan") {
+        isi hasil_nan = dex_angka_bagi(0, 0)
+        jika negatif {
+            kembali dex_angka_neg(hasil_nan)
+        }
+        kembali hasil_nan
+    }
+    isi heksa = salah
+    jika i + 1 < n dan byte_pada_nilai(t, i) == 48 dan
+            (byte_pada_nilai(t, i + 1) == 120 atau
+             byte_pada_nilai(t, i + 1) == 88) {
+        heksa = benar
+    }
+    isi ada_digit = salah
+    isi ada_p = salah
+    jika heksa {
+        i = i + 2
+        selama i < n dan adalah_hex_byte(
+                byte_pada_nilai(t, i)) {
+            ada_digit = benar
+            i = i + 1
+        }
+        jika i < n dan byte_pada_nilai(t, i) == 46 {
+            i = i + 1
+            selama i < n dan adalah_hex_byte(
+                    byte_pada_nilai(t, i)) {
+                ada_digit = benar
+                i = i + 1
+            }
+        }
+        jika bukan ada_digit {
+            // "0x" tanpa digit heksa: strtod membaca "0".
+            kembali 0
+        }
+        jika i < n dan (byte_pada_nilai(t, i) == 112 atau
+                byte_pada_nilai(t, i) == 80) {
+            isi j = i + 1
+            jika j < n dan (byte_pada_nilai(t, j) == 43 atau
+                    byte_pada_nilai(t, j) == 45) {
+                j = j + 1
+            }
+            jika j < n dan adalah_digit_byte(
+                    byte_pada_nilai(t, j)) {
+                ada_p = benar
+                i = j
+                selama i < n dan adalah_digit_byte(
+                        byte_pada_nilai(t, i)) {
+                    i = i + 1
+                }
+            }
+        }
+    } kalau tidak {
+        selama i < n dan adalah_digit_byte(
+                byte_pada_nilai(t, i)) {
+            ada_digit = benar
+            i = i + 1
+        }
+        jika i < n dan byte_pada_nilai(t, i) == 46 {
+            i = i + 1
+            selama i < n dan adalah_digit_byte(
+                    byte_pada_nilai(t, i)) {
+                ada_digit = benar
+                i = i + 1
+            }
+        }
+        jika bukan ada_digit {
+            kembali 0
+        }
+        jika i < n dan (byte_pada_nilai(t, i) == 101 atau
+                byte_pada_nilai(t, i) == 69) {
+            isi j = i + 1
+            jika j < n dan (byte_pada_nilai(t, j) == 43 atau
+                    byte_pada_nilai(t, j) == 45) {
+                j = j + 1
+            }
+            jika j < n dan adalah_digit_byte(
+                    byte_pada_nilai(t, j)) {
+                i = j
+                selama i < n dan adalah_digit_byte(
+                        byte_pada_nilai(t, i)) {
+                    i = i + 1
+                }
+            }
+        }
+    }
+    isi potong = potong_byte(t, mulai, i)
+    jika heksa dan bukan ada_p {
+        potong = gabung_byte(potong, "p0")
+    }
+    isi hasil = 0
+    coba {
+        hasil = dex_statis("Ljava/lang/Double;",
+            "parseDouble", "D", ["Ljava/lang/String;"],
+            teks_java(potong))
+    } tangkap galat {
+        hasil = 0
+    }
+    kembali hasil
+}

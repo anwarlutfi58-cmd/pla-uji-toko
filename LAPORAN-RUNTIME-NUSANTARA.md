@@ -160,23 +160,134 @@ Bukti `uji-dex/bangun-uji-dex.py`:
   terpisah di harness.
 - Mode tidak dikenal ditolak jelas, bukan DEX setengah.
 
-Belum selesai, jujur: belum ada APK baru dan APK di menu
-7 tetap uji-v0.6 yang sama; PLA Store resmi dan katalog
-tidak diubah. Sisa tahap 3 berikutnya, satu-satu
-terbukti sebelum diterbitkan ke menu 7:
+Bagian kedua terbukti 26 Des 2026: backend program
+Nusantara ke DEX, ditulis Nusantara sendiri.
+`penyusun-dex/dex-program*.nus` 5 berkas, 2.408 baris
+(model, kode, ekspresi, intrinsik, pintu masuk) dan
+`runtime-dex/*.nus` 8 berkas, 2.280 baris (nilai, wadah,
+angka, teks, bawaan, berkas, JSON/base64/SHA-256).
+Subset yang didukung fungsi tingkat atas dan global;
+kelas, fungsi bersarang, fungsi anonim, dan memanggil
+nilai ditolak jelas. Nilai: angka Double, benar/salah
+Boolean, teks kelas Teks berisi byte[] dengan semantik
+byte persis VM C, daftar ArrayList, kamus LinkedHashMap
+berkunci String presisi byte urutan sisip, kosong null.
+Global menjadi field statis, lokal di frame Object[],
+panggilan invoke/range, coba/lempar lewat pengecualian
+DEX (kelas Lempar, tries/handlers di code_item).
+Kelas hasil: Program (satu metode statis Object per
+fungsi Nusantara, field statis per global, __awal untuk
+pernyataan tingkat atas), Bantu (helper nilai dan
+bawaan_* dari runtime-dex), Teks, Lempar. Fungsi luar
+mentah_* dirujuk sebagai metode statis kelas Jembatan
+Object... ke Object; backend menerima daftarnya dari
+pemanggil dan tidak mengimplementasikannya.
+Intrinsik runtime-dex sesuai penyelarasan: dex_baru,
+dex_panggil, dex_statis, dex_field, dex_atur_field,
+dex_sfield, dex_atur_sfield, dex_instanceof, dex_cast,
+dex_larik_baru, dex_larik_panjang, dex_larik_ambil,
+dex_larik_atur, dex_kosong, dex_teks_java,
+dex_dari_java, dengan konversi primitif menurut
+deskriptor dan hasil primitif dibungkus kembali.
+Tambahan internal di luar daftar itu, khusus helper
+nilai agar aritmetika Double tidak berputar rekursif:
+dex_angka_tambah/kurang/kali/bagi/modulo/neg/sama/
+banding dan dex_identik.
 
-1. Program toko, VM Nusantara tahap 1, dan mesin tuan
-   rumah tahap 2 dikompilasi ke DEX dengan penyusun-dex
-   ini, bytecode dan tampilan toko tidak berubah.
-2. Jembatan mentah tahap 2 diisi panggilan Android
-   sungguhan seminimal mungkin (layar dan label
-   TalkBack, jaringan, pemasangan, notifikasi, folder,
-   versi terpasang), utas latar unduhan/periksa
-   memanggil langkah mesin yang sama.
-3. Pengemas menerima APK tanpa pustaka asli C dan
-   manifest disesuaikan, izin tetap 7 seperlunya,
-   struktur standar rapi Play Protect, tanda tangan
-   kunci PLA resmi, satu artefak menu 7 sebagai versi
-   uji berikutnya. Dibuktikan di harness komputer dulu,
-   lalu Bos menguji di HP. PLA Store resmi tidak diganti
-   sebelum Bos menyatakan beres.
+Bukti `uji-dex-program/bangun-uji-dex-program.py`
+(semua lulus 26 Des 2026):
+
+- Backend dikompilasi penyusun Nusantara identik byte
+  demi byte dengan benih Python (139.057 byte).
+- DEX runtime tahap 1 + mesin tahap 2 + jembatan tiruan
+  bukti: 859.936 byte, 5 kelas, 271 metode, 263 fungsi,
+  55 global. DEX sumber toko sebagai bukti sumber:
+  414.192 byte, 4 kelas, 161 metode, 155 fungsi,
+  19 global. Keduanya sah menurut dexdump SDK
+  (build-tools 34.0.0) dan tanpa kata kamera, mikrofon,
+  sensor, Bluetooth, equalizer, dan sejenisnya.
+- Semantik dijalankan penafsir DEX subset
+  (`uji-dex-program/PenafsirDex.java`) di JVM komputer
+  yang membaca DEX hasil apa adanya dan memakai pustaka
+  Java asli lewat refleksi; ini bukti komputer, bukan
+  ART dan bukan HP. Skenario toko 855 baris dan skenario
+  mesin 320 baris identik dengan tahap 2 di VM C,
+  termasuk berkas katalog tersimpan dan tanda
+  notifikasi. Program semantik 50 baris identik VM C,
+  uji intrinsik dex_* 17 baris sesuai harapan tertulis.
+- Penolakan kelas, fungsi bersarang, fungsi anonim,
+  panggil nilai, dan fungsi tidak dikenal jelas.
+- Bytecode toko `dist/uji-toko.nbc` tidak berubah
+  (sha256 923e71c2a49efe5a...), dan bukti mode toko lama
+  `uji-dex/bangun-uji-dex.py` tetap lulus identik byte
+  demi byte sesudah perluasan tries/handlers.
+
+Antarmuka untuk jembatan Android berikutnya: panggil
+Bantu.__awal() lalu Program.__awal() sekali, sesudah itu
+metode Program yang dibutuhkan penerima (utama atau
+langkah mesin). Nilai yang menyeberang Jembatan adalah
+nilai Nusantara (Double, Boolean, Teks, ArrayList,
+LinkedHashMap, null), bukan String Java; jembatan
+mengonversi Teks lewat field b byte[] UTF-8 sendiri.
+
+
+Bagian ketiga terbukti 26 Des 2026: jembatan Android
+`jembatan-dex/` (30 `mentah_*` panggilan Android
+sungguhan seminimal mungkin: layar dan label TalkBack,
+jaringan, pemasangan, notifikasi, folder, versi
+terpasang) dan pengemas mode tanpa pustaka asli.
+Integrasi akhir uji-v0.7 (`bangun-dex-apk.py` lalu
+`bangun-pengemas-nusantara.py 7 0.7-uji
+--tanpa-pustaka-asli --dex ...`):
+
+- Satu DEX 1.052.044 byte, 16 kelas, 367 metode:
+  `Bantu` (runtime-dex), `Program` satu kelas berisi
+  runtime + mesin + jembatan (330 fungsi, 105 global,
+  30 `mentah_*` di dalamnya, tanpa fungsi luar dan tanpa
+  kelas Jembatan), `Teks`, `Lempar`, dan 12 kelas
+  Android (MainActivity, PenerimaAksi, 3 pendengar,
+  7 Runnable) dari `jb_kelas_android(paket)` yang
+  ditambah lewat baris `kelas_android` konfigurasi
+  backend; tanpa baris itu keluaran lama tidak berubah.
+- Tiap 19 pintu masuk kelas Android memanggil
+  `Program.jb_awal_sekali()` sebagai instruksi pertama:
+  `Bantu.__awal()` lalu `Program.__awal()` sekali saja
+  sebelum `jb_*` pertama, jadi penerima dingin tanpa
+  `utama` program tamu tetap siap. Dibuktikan dexdump
+  (instruksi 0000 tiap pintu masuk) dan penafsir DEX JVM
+  pada DEX APK yang sama: kunci terisi, panggilan kedua
+  tidak mereset keadaan, `jb_penerima` dingin selesai
+  dengan `utama` belum jalan. Ini bukti komputer, bukan
+  ART dan bukan HP.
+- APK uji-v0.7 1.075.118 byte (sha256 0ce87dda...),
+  versionCode 7, versionName 0.7-uji, tanpa `.so`/`lib/`,
+  isi ZIP standar (manifest, classes.dex, resources.arsc,
+  assets/program.nbc + program.nus, META-INF), bytecode
+  toko tidak berubah (sha256 923e71c2...), tampilan sama.
+  aapt2: tepat 7 izin toko, MainActivity exported,
+  PenerimaAksi tidak. apksigner: v1+v2 sah (v1 diperiksa
+  `--min-sdk-version 23`; bawaan minSdk 24 melewatinya),
+  sidik jari sertifikat kunci PLA resmi 3CF4FF...
+  zipalign lulus. Pemindaian string DEX dan APK bersih
+  kamera/mikrofon/sensor/Bluetooth/equalizer,
+  loadLibrary, dan native.
+- Regresi cepat sesudah perluasan backend: DEX semantik
+  jalur lama (tanpa `kelas_android`) 50 baris keluaran
+  identik VM C di penafsir DEX, hasil utama 7. Harness
+  penuh `uji-dex-program` tidak diulang pada integrasi
+  ini; skenario toko/mesinnya sudah terbukti pada bagian
+  kedua dan sumbernya tidak berubah.
+
+Jujur sisanya: DEX besar (1.052.044 byte) dan backend
+berjalan sekitar 4 menit di VM host komputer. Belum
+dibuktikan di ART/HP: kecepatan gambar dan unduhan,
+label TalkBack Button asli, pemasangan satu pencet,
+notifikasi, dan alarm hanya bisa dipastikan Bos di HP.
+Coba program juga menangkap Exception Java lain selain
+lempar Nusantara. Konversi int/long dari Double mengikuti
+cast Java, jalur berkas dikonversi UTF-8, dan
+ukuran_berkas folder memberi -1.
+
+Belum selesai sebelum Bos menguji uji-v0.7 di HP dan
+menyatakan beres. PLA Store resmi dan katalog tidak
+diubah dan tidak diganti sebelum itu.

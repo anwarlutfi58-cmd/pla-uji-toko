@@ -1,0 +1,55 @@
+// Pintu bukti DEX runtime+mesin: sama seperti utama
+// runtime-mesin.nus tahap 2, tanpa memasukkan jembatan
+// tiruan ke unit Program. Jembatan tiruan dikompilasi
+// sebagai unit Jembatan tersendiri hanya untuk bukti
+// komputer; di APK nanti kelas Jembatan adalah jembatan
+// Android mentah_* tahap berikutnya.
+
+fungsi rapikan_baris(baris) {
+    isi s = baris
+    jika akhir_dengan(s, HURUF_BYTE[13]) {
+        s = potong_teks(s, 0, panjang(s) - 1)
+    }
+    kembali rapikan_teks(s)
+}
+
+fungsi utama() {
+    siapkan_peta_byte()
+    jika bukan ada_berkas("runtime-masuk.txt") {
+        lempar "berkas runtime-masuk.txt tidak ditemukan"
+    }
+    isi baris = pisah_teks(baca_berkas("runtime-masuk.txt"),
+                           "\n")
+    isi jalur = rapikan_baris(baris[0])
+    jika bukan muat_bytecode(baca_berkas(jalur)) {
+        cetak("MUAT GAGAL " + VM_GALAT)
+        kembali kosong
+    }
+    isi i = 1
+    selama i < panjang(baris) {
+        isi perintah = rapikan_baris(baris[i])
+        jika panjang(perintah) > 0 {
+            isi bagian = pisah_teks(perintah, " ")
+            jika bagian[0] == "panggil" dan
+                    panjang(bagian) >= 2 {
+                isi args = []
+                isi j = 2
+                selama j < panjang(bagian) {
+                    tambah(args,
+                           nilai_angka(angka(bagian[j])))
+                    j = j + 1
+                }
+                isi hasil = panggil_vm(bagian[1], args)
+                jika VM_GAGAL {
+                    cetak("SELESAI " + bagian[1] +
+                          " galat=" + VM_GALAT)
+                } kalau tidak {
+                    cetak("SELESAI " + bagian[1] +
+                          " hasil=" + nilai_ke_teks(hasil))
+                }
+            }
+        }
+        i = i + 1
+    }
+    kembali kosong
+}

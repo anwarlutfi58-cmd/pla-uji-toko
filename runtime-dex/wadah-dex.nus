@@ -1,0 +1,222 @@
+// Runtime DEX Bahasa Nusantara sendiri.
+// Bagian: wadah (daftar/kamus), indeks, atribut, dan nilai
+// menjadi teks persis nilai_ke_penyangga VM C.
+
+fungsi ukuran_daftar(v) {
+    kembali dex_panggil(v, "Ljava/util/ArrayList;",
+        "size", "I", [])
+}
+
+fungsi ambil_daftar(v, i) {
+    kembali dex_panggil(v, "Ljava/util/ArrayList;",
+        "get", "Ljava/lang/Object;", ["I"], i)
+}
+
+fungsi ukuran_kamus(v) {
+    kembali dex_panggil(v, "Ljava/util/LinkedHashMap;",
+        "size", "I", [])
+}
+
+// Kunci kamus sebagai daftar teks, urutan sisip.
+fungsi kunci_kamus(v) {
+    isi hasil = dex_baru("Ljava/util/ArrayList;", [])
+    isi himpunan = dex_panggil(v,
+        "Ljava/util/LinkedHashMap;", "keySet",
+        "Ljava/util/Set;", [])
+    isi larik = dex_panggil(himpunan, "Ljava/util/Set;",
+        "toArray", "[Ljava/lang/Object;", [])
+    isi n = dex_larik_panjang(larik)
+    isi i = 0
+    selama i < n {
+        dex_panggil(hasil, "Ljava/util/ArrayList;", "add",
+            "Z", ["Ljava/lang/Object;"],
+            teks_dari_kunci(dex_larik_ambil(larik, i,
+                "Ljava/lang/Object;")))
+        i = i + 1
+    }
+    kembali hasil
+}
+
+fungsi indeks_nilai(wadah, indeks) {
+    jika adalah_kamus(wadah) {
+        jika adalah_teks(indeks) {
+            kembali dex_panggil(wadah,
+                "Ljava/util/LinkedHashMap;", "get",
+                "Ljava/lang/Object;",
+                ["Ljava/lang/Object;"],
+                kunci_string(indeks))
+        }
+        isi k = lantai_angka(ke_angka(indeks))
+        isi kunci = kunci_kamus(wadah)
+        jika k >= 0 dan k < ukuran_daftar(kunci) {
+            kembali ambil_daftar(kunci, k)
+        }
+        kembali kosong
+    }
+    jika adalah_daftar(wadah) {
+        isi k = lantai_angka(ke_angka(indeks))
+        jika k >= 0 dan k < ukuran_daftar(wadah) {
+            kembali ambil_daftar(wadah, k)
+        }
+        kembali kosong
+    }
+    jika adalah_teks(wadah) {
+        isi k = lantai_angka(ke_angka(indeks))
+        isi arr = byte_dari_nilai(wadah)
+        jika k >= 0 dan k < dex_larik_panjang(arr) {
+            isi hasil = dex_larik_baru("[B", 1)
+            dex_larik_atur(hasil, 0,
+                dex_larik_ambil(arr, k, "B"), "B")
+            kembali teks_dari_byte(hasil)
+        }
+        kembali kosong
+    }
+    kembali kosong
+}
+
+fungsi atur_indeks_nilai(wadah, indeks, nilai) {
+    jika adalah_daftar(wadah) {
+        isi k = lantai_angka(ke_angka(indeks))
+        jika k >= 0 dan k < ukuran_daftar(wadah) {
+            dex_panggil(wadah, "Ljava/util/ArrayList;",
+                "set", "Ljava/lang/Object;",
+                ["I", "Ljava/lang/Object;"], k, nilai)
+        }
+        kembali nilai
+    }
+    jika adalah_kamus(wadah) dan adalah_teks(indeks) {
+        dex_panggil(wadah, "Ljava/util/LinkedHashMap;",
+            "put", "Ljava/lang/Object;",
+            ["Ljava/lang/Object;", "Ljava/lang/Object;"],
+            kunci_string(indeks), nilai)
+    }
+    kembali nilai
+}
+
+// Atribut titik pada subset backend: kamus saja. Kelas dan
+// objek kelas ditolak backend saat kompilasi, jadi di sini
+// nilai lain memberi kosong seperti VM C.
+fungsi ambil_atribut_nilai(objek, nama) {
+    jika adalah_kamus(objek) {
+        kembali dex_panggil(objek,
+            "Ljava/util/LinkedHashMap;", "get",
+            "Ljava/lang/Object;", ["Ljava/lang/Object;"],
+            kunci_string(nama))
+    }
+    kembali kosong
+}
+
+fungsi atur_atribut_nilai(objek, nama, nilai) {
+    jika adalah_kamus(objek) {
+        dex_panggil(objek, "Ljava/util/LinkedHashMap;",
+            "put", "Ljava/lang/Object;",
+            ["Ljava/lang/Object;", "Ljava/lang/Object;"],
+            kunci_string(nama), nilai)
+    }
+    kembali nilai
+}
+
+// Teks di dalam daftar/kamus dipotong pada byte nol
+// pertama, sama seperti format nilai VM C yang memakai
+// teks C untuk unsur wadah.
+fungsi potong_nol(t) {
+    isi arr = byte_dari_nilai(t)
+    isi n = dex_larik_panjang(arr)
+    isi i = 0
+    selama i < n {
+        jika dex_larik_ambil(arr, i, "B") == 0 {
+            kembali potong_byte(t, 0, i)
+        }
+        i = i + 1
+    }
+    kembali t
+}
+
+fungsi teks_dari_nilai(v) {
+    kembali teks_dari_nilai_dalam(v, 0)
+}
+
+fungsi teks_dari_nilai_dalam(v, kedalaman) {
+    jika v == kosong {
+        kembali "kosong"
+    }
+    jika adalah_bool(v) {
+        jika nilai_benar(v) {
+            kembali "benar"
+        }
+        kembali "salah"
+    }
+    jika adalah_angka(v) {
+        kembali format_angka(v)
+    }
+    jika adalah_teks(v) {
+        jika kedalaman > 0 {
+            kembali potong_nol(v)
+        }
+        kembali v
+    }
+    jika adalah_daftar(v) {
+        jika kedalaman > 16 {
+            kembali "[...]"
+        }
+        isi bagian = dex_baru("Ljava/util/ArrayList;", [])
+        isi i = 0
+        isi n = ukuran_daftar(v)
+        selama i < n {
+            dex_panggil(bagian, "Ljava/util/ArrayList;",
+                "add", "Z", ["Ljava/lang/Object;"],
+                teks_dari_nilai_dalam(ambil_daftar(v, i),
+                    kedalaman + 1))
+            i = i + 1
+        }
+        kembali gabung_byte("[",
+            gabung_byte(gabung_daftar_teks(bagian, ", "),
+                "]"))
+    }
+    jika adalah_kamus(v) {
+        jika kedalaman > 16 {
+            kembali "{...}"
+        }
+        isi bagian = dex_baru("Ljava/util/ArrayList;", [])
+        isi kunci = kunci_kamus(v)
+        isi i = 0
+        isi n = ukuran_daftar(kunci)
+        selama i < n {
+            isi nama = ambil_daftar(kunci, i)
+            isi potong = gabung_byte("\"",
+                gabung_byte(potong_nol(nama), "\": "))
+            potong = gabung_byte(potong,
+                teks_dari_nilai_dalam(
+                    ambil_atribut_nilai(v, nama),
+                    kedalaman + 1))
+            dex_panggil(bagian, "Ljava/util/ArrayList;",
+                "add", "Z", ["Ljava/lang/Object;"], potong)
+            i = i + 1
+        }
+        kembali gabung_byte("{",
+            gabung_byte(gabung_daftar_teks(bagian, ", "),
+                "}"))
+    }
+    // Objek Java lain hanya muncul dari tangkap pengecualian
+    // Java atau intrinsik; tampilkan lewat toString Java.
+    isi s = dex_panggil(v, "Ljava/lang/Object;",
+        "toString", "Ljava/lang/String;", [])
+    kembali dari_java(s)
+}
+
+// Gabung daftar teks dengan pemisah byte, tanpa lewat
+// bawaan gabung_teks agar tidak berputar.
+fungsi gabung_daftar_teks(daftar, pemisah) {
+    isi hasil = ""
+    isi i = 0
+    isi n = ukuran_daftar(daftar)
+    selama i < n {
+        jika i > 0 {
+            hasil = gabung_byte(hasil, pemisah)
+        }
+        hasil = gabung_byte(hasil,
+            teks_dari_nilai(ambil_daftar(daftar, i)))
+        i = i + 1
+    }
+    kembali hasil
+}

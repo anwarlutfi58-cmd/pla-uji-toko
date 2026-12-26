@@ -12,7 +12,7 @@
 // ref_field  = [kelas_dex, nama, jenis]
 
 isi DEX_OPCODE = {
-    "return-void": 14, "return": 15, "return-object": 17,
+    "nop": 0, "return-void": 14, "return": 15, "return-object": 17,
     "move-result": 10, "move-result-object": 12,
     "const/4": 18, "const-string": 26,
     "invoke-virtual": 110, "invoke-super": 111,
@@ -58,7 +58,7 @@ fungsi dex_kodekan_instruksi(kode, tabel) {
         isi nama = ins[0]
         jika nama != "label" {
             isi op = DEX_OPCODE[nama]
-            jika nama == "return-void" {
+            jika nama == "return-void" atau nama == "nop" {
                 tambah(unit, op)
             } kalau tidak jika nama == "return" atau
                     nama == "return-object" atau
@@ -134,14 +134,146 @@ fungsi dex_kodekan_instruksi(kode, tabel) {
     kembali unit
 }
 
-// Satu code_item: kepala 16 byte + unit instruksi.
+fungsi dex_panjang_uleb128(nilai) {
+    isi panjang_hasil = 1
+    isi sisa = lantai(nilai / 128)
+    selama sisa > 0 {
+        panjang_hasil = panjang_hasil + 1
+        sisa = lantai(sisa / 128)
+    }
+    kembali panjang_hasil
+}
+
+// SLEB128 untuk ukuran penangkap pada daftar penangkap.
+fungsi dex_sleb128(nilai) {
+    isi bagian = []
+    isi sisa = nilai
+    isi jalan = benar
+    selama jalan {
+        isi b = dex_mod_pos(sisa, 128)
+        sisa = lantai(sisa / 128)
+        isi selesai = (sisa == 0 dan b < 64) atau
+            (sisa == -1 dan b >= 64)
+        jika selesai {
+            tambah(bagian, byte_satu(b))
+            jalan = salah
+        } kalau tidak {
+            tambah(bagian, byte_satu(b + 128))
+        }
+    }
+    kembali gabung_teks(bagian, "")
+}
+
+// Satu code_item: kepala 16 byte + unit instruksi. Bila
+// kode["coba"] tidak kosong, sesudah instruksi ada bantalan
+// penyelarasan 4 byte, try_item, dan daftar penangkap
+// menurut spesifikasi DEX. Rentang coba yang bersarang
+// dipecah menjadi segmen tidak tumpang tindih terurut
+// alamat awal, dan penangkap tiap segmen diurut dari yang
+// paling dalam, sama seperti keluaran d8. Tanpa coba
+// keluarannya sama persis seperti sebelum dukungan coba.
 fungsi dex_bangun_code_item(kode, tabel) {
     isi unit = dex_kodekan_instruksi(kode, tabel)
+    isi daftar_coba = []
+    jika ada(kode, "coba") {
+        daftar_coba = kode["coba"]
+    }
+    isi segmen = []
+    jika panjang(daftar_coba) > 0 {
+        isi posisi_label = {}
+        isi letak = 0
+        untuk ins dalam kode["instruksi"] {
+            jika ins[0] == "label" {
+                posisi_label[ins[1]] = letak
+            }
+            letak = letak + dex_ukuran_instruksi(ins)
+        }
+        isi rentang = []
+        isi batas = []
+        isi idx = 0
+        untuk coba_satu dalam daftar_coba {
+            isi awal = posisi_label[coba_satu[0]]
+            isi akhir = posisi_label[coba_satu[1]]
+            tambah(rentang, [awal, akhir,
+                posisi_label[coba_satu[2]], coba_satu[3],
+                idx])
+            tambah(batas, awal)
+            tambah(batas, akhir)
+            idx = idx + 1
+        }
+        batas = dex_urut(batas,
+            fungsi(a, b) { kembali a - b })
+        isi i = 0
+        selama i + 1 < panjang(batas) {
+            isi a = batas[i]
+            isi b = batas[i + 1]
+            jika a < b {
+                isi meliputi = []
+                untuk r dalam rentang {
+                    jika r[0] <= a dan b <= r[1] {
+                        tambah(meliputi, r)
+                    }
+                }
+                jika panjang(meliputi) > 0 {
+                    meliputi = dex_urut(meliputi,
+                        fungsi(x, y) {
+                            isi selisih = (x[1] - x[0]) -
+                                (y[1] - y[0])
+                            jika selisih != 0 {
+                                kembali selisih
+                            }
+                            kembali x[4] - y[4]
+                        })
+                    tambah(segmen, [a, b, meliputi])
+                }
+            }
+            i = i + 1
+        }
+    }
     isi bagian = [u16le(kode["register"]) +
         u16le(kode["masuk"]) + u16le(kode["keluar"]) +
-        u16le(0) + u32le(0) + u32le(panjang(unit))]
+        u16le(panjang(segmen)) + u32le(0) +
+        u32le(panjang(unit))]
     untuk nilai dalam unit {
         tambah(bagian, u16le(nilai))
+    }
+    jika panjang(segmen) > 0 {
+        jika panjang(unit) % 2 == 1 {
+            tambah(bagian, u16le(0))
+        }
+        // Offset tiap daftar penangkap di dalam daftar
+        // penangkap: sesudah uleb128 jumlah penangkap.
+        isi offset_penangkap = dex_panjang_uleb128(
+            panjang(segmen))
+        isi daftar_offset = []
+        untuk seg dalam segmen {
+            tambah(daftar_offset, offset_penangkap)
+            offset_penangkap = offset_penangkap +
+                panjang(dex_sleb128(panjang(seg[2])))
+            untuk r dalam seg[2] {
+                offset_penangkap = offset_penangkap +
+                    dex_panjang_uleb128(
+                        tabel["idx_jenis"][r[3]]) +
+                    dex_panjang_uleb128(r[2])
+            }
+        }
+        isi i = 0
+        selama i < panjang(segmen) {
+            isi seg = segmen[i]
+            tambah(bagian, u32le(seg[0]) +
+                u16le(seg[1] - seg[0]) +
+                u16le(daftar_offset[i]))
+            i = i + 1
+        }
+        tambah(bagian, dex_uleb128(panjang(segmen)))
+        untuk seg dalam segmen {
+            tambah(bagian, dex_sleb128(panjang(seg[2])))
+            untuk r dalam seg[2] {
+                tambah(bagian,
+                    dex_uleb128(tabel["idx_jenis"][r[3]]) +
+                    dex_uleb128(r[2]))
+            }
+        }
     }
     kembali gabung_teks(bagian, "")
 }

@@ -1,0 +1,235 @@
+// Bagian: unduhan berkeadaan buka, potongan, tutup.
+// Keputusan persen, Batal, dan lanjut sesudah putus ada
+// di mesin-toko; di sini sambungan, aliran berkas, dan
+// utas latar yang memanggil langkah mesin yang sama.
+// Buka dikerjakan utas pekerja lalu ditunggu, karena
+// mesin meminta kode jawaban saat itu juga dan utas UI
+// tidak boleh menyentuh jaringan langsung.
+
+fungsi jb_unduh_buka_kerja() {
+    JB_UNDUH_SAMBUNGAN = kosong
+    JB_UNDUH_ALIRAN = kosong
+    JB_UNDUH_BUKA_HASIL = "kode=0;total_sisa=-1"
+    coba {
+        isi url_obj = dex_baru("Ljava/net/URL;",
+            ["Ljava/lang/String;"],
+            dex_teks_java(JB_UNDUH_BUKA_URL))
+        isi sambungan = dex_panggil(url_obj, "Ljava/net/URL;",
+            "openConnection", "Ljava/net/URLConnection;", [])
+        JB_UNDUH_SAMBUNGAN = sambungan
+        dex_panggil(sambungan, "Ljava/net/URLConnection;",
+            "setConnectTimeout", "V", ["I"],
+            JB_UNDUH_BUKA_SAMBUNG)
+        dex_panggil(sambungan, "Ljava/net/URLConnection;",
+            "setReadTimeout", "V", ["I"], JB_UNDUH_BUKA_BACA)
+        dex_panggil(sambungan,
+            "Ljava/net/HttpURLConnection;",
+            "setInstanceFollowRedirects", "V", ["Z"], benar)
+        jika panjang(JB_UNDUH_BUKA_RENTANG) > 0 {
+            dex_panggil(sambungan, "Ljava/net/URLConnection;",
+                "setRequestProperty", "V",
+                ["Ljava/lang/String;", "Ljava/lang/String;"],
+                dex_teks_java("Range"),
+                dex_teks_java(JB_UNDUH_BUKA_RENTANG))
+        }
+        isi kode = dex_panggil(sambungan,
+            "Ljava/net/HttpURLConnection;",
+            "getResponseCode", "I", [])
+        isi total_sisa = 0 - 1
+        jika kode >= 200 dan kode < 300 {
+            coba {
+                total_sisa = dex_panggil(sambungan,
+                    "Ljava/net/URLConnection;",
+                    "getContentLengthLong", "J", [])
+            } tangkap galat {
+                total_sisa = 0 - 1
+            }
+            JB_UNDUH_ALIRAN = dex_panggil(sambungan,
+                "Ljava/net/URLConnection;", "getInputStream",
+                "Ljava/io/InputStream;", [])
+        }
+        JB_UNDUH_BUKA_HASIL = "kode=" + teks(kode) +
+            ";total_sisa=" + teks(total_sisa)
+    } tangkap galat {
+        JB_UNDUH_BUKA_HASIL = "kode=0;total_sisa=-1"
+    }
+    kembali kosong
+}
+
+fungsi jb_unduh_buka_jalan() {
+    jb_unduh_buka_kerja()
+    kembali kosong
+}
+
+// Utas latar unduhan: majukan langkah mesin sampai
+// selesai, gagal, atau dibatalkan. Kunci utama dipegang
+// per langkah; mentah_unduh_potongan melepasnya selama
+// membaca jaringan agar Batal dan gambar tetap jalan.
+fungsi jb_unduhan_jalan() {
+    isi jalan = benar
+    selama jalan {
+        jb_kunci()
+        jika bukan UNDUH_BERJALAN {
+            JB_UNDUH_UTAS_JALAN = salah
+            jalan = salah
+        } kalau tidak {
+            coba {
+                mesin_unduh_langkah(5242880)
+            } tangkap galat {
+                UNDUH_BERJALAN = salah
+                JB_UNDUH_UTAS_JALAN = salah
+                jalan = salah
+            }
+        }
+        jb_lepas_kunci()
+        jika jalan { jb_tidur(10) }
+    }
+    kembali kosong
+}
+
+fungsi jb_mulai_utas_unduhan() {
+    jika JB_UNDUH_UTAS_JALAN { kembali kosong }
+    isi pendengar = jb_buat_objek("PendengarUnduhan")
+    jika pendengar == kosong { kembali kosong }
+    JB_UNDUH_UTAS_JALAN = benar
+    isi utas = jb_utas_baru(pendengar, "unduhan-toko")
+    jika utas == kosong { JB_UNDUH_UTAS_JALAN = salah }
+    kembali kosong
+}
+
+fungsi mentah_unduh_buka(url, rentang, batas_sambung,
+        batas_baca) {
+    JB_UNDUH_BUKA_URL = url
+    JB_UNDUH_BUKA_RENTANG = rentang
+    JB_UNDUH_BUKA_SAMBUNG = batas_sambung
+    JB_UNDUH_BUKA_BACA = batas_baca
+    JB_UNDUH_SESI_BARU = benar
+    isi pegangan = jb_kunci_lepas_sementara()
+    isi pendengar = jb_buat_objek("PendengarBukaUnduhan")
+    isi utas = kosong
+    jika pendengar != kosong {
+        utas = jb_utas_baru(pendengar, "unduhan-buka")
+    }
+    jika utas == kosong {
+        jb_unduh_buka_kerja()
+    } kalau tidak {
+        coba {
+            dex_panggil(utas, "Ljava/lang/Thread;", "join",
+                "V", [])
+        } tangkap galat {
+            utas = utas
+        }
+    }
+    isi hasil = JB_UNDUH_BUKA_HASIL
+    jb_kunci_pasang_lagi(pegangan)
+    isi kode = angka(mesin_nilai_status(hasil, "kode"))
+    jika kode >= 200 dan kode < 300 {
+        jb_mulai_utas_unduhan()
+    }
+    kembali hasil
+}
+
+// Pindah satu potongan dari sambungan ke berkas tujuan.
+// Kembali jumlah byte, -1 ujung aliran, -2 putus atau
+// penyimpanan gagal ditulis, sama penanda mesin. Panggilan
+// bersamaan dari utas latar dan status UI diserialkan
+// semaphore potongan agar urutan byte tidak tertukar.
+fungsi mentah_unduh_potongan(jalur, tambah) {
+    isi pegangan = jb_kunci_lepas_sementara()
+    isi dapat = salah
+    coba {
+        dex_panggil(JB_KUNCI_POTONGAN,
+            "Ljava/util/concurrent/Semaphore;", "acquire",
+            "V", [])
+        dapat = benar
+    } tangkap galat {
+        dapat = salah
+    }
+    isi n = 0 - 2
+    jika dapat {
+        coba {
+            jika JB_UNDUH_PENYANGGA == kosong {
+                JB_UNDUH_PENYANGGA = dex_larik_baru("[B",
+                    65536)
+            }
+            jika JB_UNDUH_SESI_BARU {
+                jika JB_UNDUH_BERKAS != kosong {
+                    coba {
+                        dex_panggil(JB_UNDUH_BERKAS,
+                            "Ljava/io/OutputStream;", "close",
+                            "V", [])
+                    } tangkap galat {
+                        jalur = jalur
+                    }
+                    JB_UNDUH_BERKAS = kosong
+                }
+                JB_UNDUH_BERKAS = dex_baru(
+                    "Ljava/io/FileOutputStream;",
+                    ["Ljava/lang/String;", "Z"],
+                    dex_teks_java(jalur), tambah != 0)
+                JB_UNDUH_SESI_BARU = salah
+            }
+            jika JB_UNDUH_ALIRAN == kosong atau
+                    JB_UNDUH_BERKAS == kosong {
+                n = 0 - 2
+            } kalau tidak {
+                n = dex_panggil(JB_UNDUH_ALIRAN,
+                    "Ljava/io/InputStream;", "read", "I",
+                    ["[B"], JB_UNDUH_PENYANGGA)
+                jika n > 0 {
+                    dex_panggil(JB_UNDUH_BERKAS,
+                        "Ljava/io/OutputStream;", "write", "V",
+                        ["[B", "I", "I"], JB_UNDUH_PENYANGGA,
+                        0, n)
+                }
+            }
+        } tangkap galat {
+            n = 0 - 2
+        }
+        dex_panggil(JB_KUNCI_POTONGAN,
+            "Ljava/util/concurrent/Semaphore;", "release",
+            "V", [])
+    }
+    jb_kunci_pasang_lagi(pegangan)
+    kembali n
+}
+
+fungsi mentah_unduh_tutup() {
+    isi pegangan = jb_kunci_lepas_sementara()
+    isi dapat = salah
+    coba {
+        dex_panggil(JB_KUNCI_POTONGAN,
+            "Ljava/util/concurrent/Semaphore;", "acquire",
+            "V", [])
+        dapat = benar
+    } tangkap galat {
+        dapat = salah
+    }
+    coba {
+        jika JB_UNDUH_BERKAS != kosong {
+            dex_panggil(JB_UNDUH_BERKAS,
+                "Ljava/io/OutputStream;", "close", "V", [])
+        }
+        jika JB_UNDUH_ALIRAN != kosong {
+            dex_panggil(JB_UNDUH_ALIRAN,
+                "Ljava/io/InputStream;", "close", "V", [])
+        }
+        jika JB_UNDUH_SAMBUNGAN != kosong {
+            dex_panggil(JB_UNDUH_SAMBUNGAN,
+                "Ljava/net/HttpURLConnection;", "disconnect",
+                "V", [])
+        }
+    } tangkap galat {
+        pegangan = pegangan
+    }
+    JB_UNDUH_BERKAS = kosong
+    JB_UNDUH_ALIRAN = kosong
+    JB_UNDUH_SAMBUNGAN = kosong
+    jika dapat {
+        dex_panggil(JB_KUNCI_POTONGAN,
+            "Ljava/util/concurrent/Semaphore;", "release",
+            "V", [])
+    }
+    jb_kunci_pasang_lagi(pegangan)
+    kembali kosong
+}

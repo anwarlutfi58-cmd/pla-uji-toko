@@ -1,0 +1,230 @@
+// Runtime DEX Bahasa Nusantara sendiri.
+// Bagian: operasi teks per byte persis VM C dan argumen
+// fungsi bawaan. Semua fungsi bawaan menerima satu daftar
+// argumen; backend mengemas panggilan bawaan apa pun
+// jumlah argumennya menjadi daftar itu.
+
+fungsi arg_nilai(args, i) {
+    jika i < ukuran_daftar(args) {
+        kembali ambil_daftar(args, i)
+    }
+    kembali kosong
+}
+
+fungsi arg_teks_dex(args, i) {
+    jika i < ukuran_daftar(args) {
+        kembali teks_dari_nilai(ambil_daftar(args, i))
+    }
+    kembali ""
+}
+
+fungsi arg_angka_dex(args, i) {
+    jika i < ukuran_daftar(args) {
+        kembali ke_angka(ambil_daftar(args, i))
+    }
+    kembali 0
+}
+
+// Cari jarum byte di dalam teks mulai posisi tertentu;
+// -1 bila tidak ada. Jarum kosong ketemu di posisi mulai.
+fungsi cari_byte(t, jarum, mulai) {
+    isi arr = byte_dari_nilai(t)
+    isi arr_j = byte_dari_nilai(jarum)
+    isi n = dex_larik_panjang(arr)
+    isi m = dex_larik_panjang(arr_j)
+    jika m <= 0 {
+        jika mulai <= n {
+            kembali mulai
+        }
+        kembali -1
+    }
+    isi i = mulai
+    selama i + m <= n {
+        isi cocok = benar
+        isi j = 0
+        selama cocok dan j < m {
+            jika dex_larik_ambil(arr, i + j, "B") !=
+                    dex_larik_ambil(arr_j, j, "B") {
+                cocok = salah
+            }
+            j = j + 1
+        }
+        jika cocok {
+            kembali i
+        }
+        i = i + 1
+    }
+    kembali -1
+}
+
+fungsi ubah_huruf_byte(t, besar) {
+    isi arr = byte_dari_nilai(t)
+    isi n = dex_larik_panjang(arr)
+    isi hasil = dex_larik_baru("[B", n)
+    isi i = 0
+    selama i < n {
+        isi c = dex_larik_ambil(arr, i, "B")
+        jika c < 0 {
+            c = c + 256
+        }
+        jika besar dan c >= 97 dan c <= 122 {
+            c = c - 32
+        }
+        jika bukan besar dan c >= 65 dan c <= 90 {
+            c = c + 32
+        }
+        dex_larik_atur(hasil, i, c, "B")
+        i = i + 1
+    }
+    kembali teks_dari_byte(hasil)
+}
+
+fungsi bawaan_huruf_besar(args) {
+    kembali ubah_huruf_byte(arg_teks_dex(args, 0), benar)
+}
+
+fungsi bawaan_huruf_kecil(args) {
+    kembali ubah_huruf_byte(arg_teks_dex(args, 0), salah)
+}
+
+fungsi bawaan_potong_teks(args) {
+    isi s = arg_teks_dex(args, 0)
+    isi awal = 0
+    isi akhir = panjang_byte_nilai(s)
+    jika ukuran_daftar(args) >= 2 {
+        awal = arg_angka_dex(args, 1)
+    }
+    jika ukuran_daftar(args) >= 3 {
+        akhir = arg_angka_dex(args, 2)
+    }
+    kembali potong_byte(s, awal, akhir)
+}
+
+fungsi bawaan_ganti_teks(args) {
+    isi s = arg_teks_dex(args, 0)
+    isi lama = arg_teks_dex(args, 1)
+    isi pengganti = arg_teks_dex(args, 2)
+    jika panjang_byte_nilai(lama) <= 0 {
+        kembali s
+    }
+    isi hasil = ""
+    isi pos = 0
+    isi ketemu = cari_byte(s, lama, pos)
+    selama ketemu >= 0 {
+        hasil = gabung_byte(hasil,
+            potong_byte(s, pos, ketemu))
+        hasil = gabung_byte(hasil, pengganti)
+        pos = ketemu + panjang_byte_nilai(lama)
+        ketemu = cari_byte(s, lama, pos)
+    }
+    kembali gabung_byte(hasil,
+        potong_byte(s, pos, panjang_byte_nilai(s)))
+}
+
+fungsi bawaan_pisah_teks(args) {
+    isi s = arg_teks_dex(args, 0)
+    isi pemisah = arg_teks_dex(args, 1)
+    isi hasil = dex_baru("Ljava/util/ArrayList;", [])
+    jika panjang_byte_nilai(pemisah) <= 0 {
+        dex_panggil(hasil, "Ljava/util/ArrayList;", "add",
+            "Z", ["Ljava/lang/Object;"], s)
+        kembali hasil
+    }
+    isi pos = 0
+    isi ketemu = cari_byte(s, pemisah, pos)
+    selama ketemu >= 0 {
+        dex_panggil(hasil, "Ljava/util/ArrayList;", "add",
+            "Z", ["Ljava/lang/Object;"],
+            potong_byte(s, pos, ketemu))
+        pos = ketemu + panjang_byte_nilai(pemisah)
+        ketemu = cari_byte(s, pemisah, pos)
+    }
+    dex_panggil(hasil, "Ljava/util/ArrayList;", "add",
+        "Z", ["Ljava/lang/Object;"],
+        potong_byte(s, pos, panjang_byte_nilai(s)))
+    kembali hasil
+}
+
+fungsi bawaan_gabung_teks(args) {
+    isi pemisah = arg_teks_dex(args, 1)
+    jika ukuran_daftar(args) >= 1 dan
+            adalah_daftar(ambil_daftar(args, 0)) {
+        kembali gabung_daftar_teks(ambil_daftar(args, 0),
+            pemisah)
+    }
+    kembali ""
+}
+
+fungsi bawaan_mengandung(args) {
+    kembali cari_byte(arg_teks_dex(args, 0),
+        arg_teks_dex(args, 1), 0) >= 0
+}
+
+fungsi bawaan_mulai_dengan(args) {
+    isi s = arg_teks_dex(args, 0)
+    isi cari = arg_teks_dex(args, 1)
+    jika panjang_byte_nilai(cari) > panjang_byte_nilai(s) {
+        kembali salah
+    }
+    kembali cari_byte(potong_byte(s, 0,
+        panjang_byte_nilai(cari)), cari, 0) == 0
+}
+
+fungsi bawaan_akhir_dengan(args) {
+    isi s = arg_teks_dex(args, 0)
+    isi cari = arg_teks_dex(args, 1)
+    isi n = panjang_byte_nilai(s)
+    isi m = panjang_byte_nilai(cari)
+    jika m > n {
+        kembali salah
+    }
+    kembali cari_byte(potong_byte(s, n - m, n), cari, 0) == 0
+}
+
+fungsi bawaan_rapikan_teks(args) {
+    isi s = arg_teks_dex(args, 0)
+    isi n = panjang_byte_nilai(s)
+    isi awal = 0
+    isi akhir = n
+    isi jalan = benar
+    selama jalan dan awal < akhir {
+        isi c = byte_pada_nilai(s, awal)
+        jika c == 32 atau c == 9 atau c == 10 atau
+                c == 13 {
+            awal = awal + 1
+        } kalau tidak {
+            jalan = salah
+        }
+    }
+    jalan = benar
+    selama jalan dan akhir > awal {
+        isi c = byte_pada_nilai(s, akhir - 1)
+        jika c == 32 atau c == 9 atau c == 10 atau
+                c == 13 {
+            akhir = akhir - 1
+        } kalau tidak {
+            jalan = salah
+        }
+    }
+    kembali potong_byte(s, awal, akhir)
+}
+
+fungsi bawaan_ulang_teks(args) {
+    isi s = arg_teks_dex(args, 0)
+    isi n = potong_angka(arg_angka_dex(args, 1))
+    isi hasil = ""
+    isi panjang_s = panjang_byte_nilai(s)
+    jika panjang_s > 0 dan n > 0 {
+        isi batas = lantai_angka(dex_angka_bagi(1000000,
+            panjang_s)) + 1
+        jika n > batas {
+            n = batas
+        }
+        isi i = 0
+        selama i < n {
+            hasil = gabung_byte(hasil, s)
+            i = i + 1
+        }
+    }
+    kembali hasil
+}

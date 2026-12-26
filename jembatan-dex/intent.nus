@@ -1,0 +1,159 @@
+// Bagian: pengurai intent penerima aksi. Keputusan dan
+// teks ada di mesin-toko intent.nus; di sini extra intent
+// dibaca menjadi argumen mesin, konfirmasi sistem
+// disimpan untuk mentah_buka_konfirmasi, dan pemeriksaan
+// katalog dijalankan utas latar agar penerima tidak
+// menunggu jaringan. Penerima dingin memuat VM tamu dari
+// aset tanpa menjalankan utama program.
+
+fungsi jb_extra_teks(intent, kunci) {
+    isi hasil = ""
+    coba {
+        isi nilai = dex_panggil(intent,
+            "Landroid/content/Intent;", "getStringExtra",
+            "Ljava/lang/String;", ["Ljava/lang/String;"],
+            dex_teks_java(kunci))
+        jika nilai != kosong { hasil = dex_dari_java(nilai) }
+    } tangkap galat {
+        hasil = ""
+    }
+    kembali hasil
+}
+
+// Utas periksa: ambil antrean satu per satu, jalankan
+// keputusan mesin dalam kunci, lalu selesaikan hasil
+// tertunda penerima untuk intent itu.
+fungsi jb_periksa_jalan() {
+    isi jalan = benar
+    selama jalan {
+        jb_kunci()
+        isi tugas = kosong
+        jika panjang(JB_PERIKSA_ANTRIAN) > 0 {
+            tugas = JB_PERIKSA_ANTRIAN[0]
+            isi sisa = []
+            isi i = 1
+            selama i < panjang(JB_PERIKSA_ANTRIAN) {
+                tambah(sisa, JB_PERIKSA_ANTRIAN[i])
+                i = i + 1
+            }
+            JB_PERIKSA_ANTRIAN = sisa
+        }
+        jika tugas == kosong {
+            jalan = salah
+            jb_lepas_kunci()
+        } kalau tidak {
+            coba {
+                mesin_tangani_intent(tugas[0], tugas[1],
+                    tugas[2], tugas[3], tugas[4], tugas[5])
+            } tangkap galat {
+                tugas = tugas
+            }
+            jb_lepas_kunci()
+            jika tugas[6] != kosong {
+                coba {
+                    dex_panggil(tugas[6],
+                        "Landroid/content/BroadcastReceiver$PendingResult;",
+                        "finish", "V", [])
+                } tangkap galat {
+                    tugas = tugas
+                }
+            }
+        }
+    }
+    kembali kosong
+}
+
+fungsi jb_penerima(penerima, konteks, intent) {
+    jb_kunci()
+    isi hasil = kosong
+    coba {
+        jb_siapkan(konteks)
+        // Penerima dingin: VM dimuat agar keadaan program
+        // siap, tetapi utama tidak dijalankan di sini;
+        // utama jalan sekali sebelum gambar pertama.
+        jb_muat_program(konteks)
+        isi aksi_intent = ""
+        isi aksi_toko = ""
+        isi paket = ""
+        isi nama = ""
+        isi status = 0 - 999
+        isi pesan_sistem = ""
+        jika intent != kosong {
+            coba {
+                isi aksi_obj = dex_panggil(intent,
+                    "Landroid/content/Intent;", "getAction",
+                    "Ljava/lang/String;", [])
+                jika aksi_obj != kosong {
+                    aksi_intent = dex_dari_java(aksi_obj)
+                }
+            } tangkap galat {
+                aksi_intent = ""
+            }
+            aksi_toko = jb_extra_teks(intent, "aksi_toko")
+            paket = jb_extra_teks(intent, "paket_toko")
+            nama = jb_extra_teks(intent, "nama_toko")
+            coba {
+                status = dex_panggil(intent,
+                    "Landroid/content/Intent;", "getIntExtra",
+                    "I", ["Ljava/lang/String;", "I"],
+                    dex_teks_java(
+                        "android.content.pm.extra.STATUS"),
+                    0 - 999)
+            } tangkap galat {
+                status = 0 - 999
+            }
+            pesan_sistem = jb_extra_teks(intent,
+                "android.content.pm.extra.STATUS_MESSAGE")
+            // Konfirmasi sistem disimpan sebelum mesin
+            // memanggil mentah_buka_konfirmasi.
+            jika status == 0 - 1 {
+                coba {
+                    JB_KONFIRMASI = dex_panggil(intent,
+                        "Landroid/content/Intent;",
+                        "getParcelableExtra",
+                        "Landroid/os/Parcelable;",
+                        ["Ljava/lang/String;"],
+                        dex_teks_java(
+                            "android.intent.extra.INTENT"))
+                } tangkap galat {
+                    JB_KONFIRMASI = kosong
+                }
+            }
+        }
+        jika aksi_toko == "periksa_toko" dan
+                mengandung(aksi_intent, ".STATUS_TOKO") {
+            isi tertunda = kosong
+            coba {
+                tertunda = dex_panggil(penerima,
+                    "Landroid/content/BroadcastReceiver;",
+                    "goAsync",
+                    "Landroid/content/BroadcastReceiver$PendingResult;",
+                    [])
+            } tangkap galat {
+                tertunda = kosong
+            }
+            tambah(JB_PERIKSA_ANTRIAN,
+                [aksi_intent, aksi_toko, paket, nama, status,
+                    pesan_sistem, tertunda])
+            isi pendengar = jb_buat_objek("PendengarPeriksa")
+            isi utas = kosong
+            jika pendengar != kosong {
+                utas = jb_utas_baru(pendengar, "periksa-toko")
+            }
+            jika utas == kosong {
+                // Utas gagal dibuat: kerjakan sekarang juga
+                // agar pemeriksaan dan jadwal tidak hilang.
+                jb_lepas_kunci()
+                jb_periksa_jalan()
+                jb_kunci()
+            }
+        } kalau tidak {
+            mesin_tangani_intent(aksi_intent, aksi_toko,
+                paket, nama, status, pesan_sistem)
+        }
+    } tangkap galat {
+        hasil = kosong
+    }
+    jb_lepas_kunci()
+    kembali hasil
+}

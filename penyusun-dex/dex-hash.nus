@@ -4,6 +4,7 @@
 // adalah double, tepat sampai 2^53).
 
 isi DEX_MOD32 = 4294967296
+isi DEX_TABEL_DAN = []
 
 fungsi dex_mod32(nilai) {
     isi hasil = nilai % DEX_MOD32
@@ -38,16 +39,66 @@ fungsi dex_bit32(a, b, jenis) {
     kembali hasil
 }
 
+// Tabel DAN per byte untuk data besar; dibangun sekali.
+// OR dan XOR diturunkan: a|b = a+b-(a&b),
+// a^b = a+b-2(a&b). Hasil sama persis dengan per bit.
+fungsi dex_siapkan_tabel_dan() {
+    jika panjang(DEX_TABEL_DAN) > 0 {
+        kembali kosong
+    }
+    isi x = 0
+    selama x < 256 {
+        isi y = 0
+        selama y < 256 {
+            isi hasil = 0
+            isi pangkat = 1
+            isi i = 0
+            selama i < 8 {
+                jika lantai(x / pangkat) % 2 == 1 dan
+                        lantai(y / pangkat) % 2 == 1 {
+                    hasil = hasil + pangkat
+                }
+                pangkat = pangkat * 2
+                i = i + 1
+            }
+            tambah(DEX_TABEL_DAN, hasil)
+            y = y + 1
+        }
+        x = x + 1
+    }
+    kembali kosong
+}
+
 fungsi dex_dan32(a, b) {
-    kembali dex_bit32(a, b, "dan")
+    jika panjang(DEX_TABEL_DAN) == 0 {
+        kembali dex_bit32(a, b, "dan")
+    }
+    isi a0 = a % 256
+    isi a1 = lantai(a / 256) % 256
+    isi a2 = lantai(a / 65536) % 256
+    isi a3 = lantai(a / 16777216)
+    isi b0 = b % 256
+    isi b1 = lantai(b / 256) % 256
+    isi b2 = lantai(b / 65536) % 256
+    isi b3 = lantai(b / 16777216)
+    kembali DEX_TABEL_DAN[a0 * 256 + b0] +
+        DEX_TABEL_DAN[a1 * 256 + b1] * 256 +
+        DEX_TABEL_DAN[a2 * 256 + b2] * 65536 +
+        DEX_TABEL_DAN[a3 * 256 + b3] * 16777216
 }
 
 fungsi dex_atau32(a, b) {
-    kembali dex_bit32(a, b, "atau")
+    jika panjang(DEX_TABEL_DAN) == 0 {
+        kembali dex_bit32(a, b, "atau")
+    }
+    kembali a + b - dex_dan32(a, b)
 }
 
 fungsi dex_xor32(a, b) {
-    kembali dex_bit32(a, b, "xor")
+    jika panjang(DEX_TABEL_DAN) == 0 {
+        kembali dex_bit32(a, b, "xor")
+    }
+    kembali a + b - 2 * dex_dan32(a, b)
 }
 
 fungsi dex_bukan32(a) {
@@ -76,15 +127,19 @@ fungsi dex_tulis_u32be(nilai) {
 
 // SHA-1 mentah 20 byte dari teks byte.
 fungsi dex_sha1(data) {
+    jika panjang(data) > 8192 {
+        dex_siapkan_tabel_dan()
+    }
     isi panjang_bit = panjang(data) * 8
-    isi pesan = data + byte_satu(128)
-    selama panjang(pesan) % 64 != 56 {
-        pesan = pesan + byte_satu(0)
+    isi bantalan = 56 - (panjang(data) + 1) % 64
+    jika bantalan < 0 {
+        bantalan = bantalan + 64
     }
     // Panjang bit 64 bit big-endian; DEX kita jauh di bawah
     // 2^32 bit, empat byte atas nol.
-    pesan = pesan + u32le(0)
-    pesan = pesan + dex_tulis_u32be(panjang_bit)
+    isi pesan = data + byte_satu(128) +
+        ulang_teks(byte_satu(0), bantalan) + u32le(0) +
+        dex_tulis_u32be(panjang_bit)
     isi h = [1732584193, 4023233417, 2562383102,
              271733878, 3285377520]
     isi blok = 0
@@ -155,10 +210,21 @@ fungsi dex_adler32(data) {
     isi a = 1
     isi b = 0
     isi i = 0
-    selama i < panjang(data) {
-        a = (a + byte_pada(data, i)) % 65521
-        b = (b + a) % 65521
-        i = i + 1
+    isi n = panjang(data)
+    selama i < n {
+        // Blok 5552 byte tanpa modulo tiap byte, batas
+        // yang sama dengan zlib agar nilai tetap tepat.
+        isi akhir = i + 5552
+        jika akhir > n {
+            akhir = n
+        }
+        selama i < akhir {
+            a = a + byte_pada(data, i)
+            b = b + a
+            i = i + 1
+        }
+        a = a % 65521
+        b = b % 65521
     }
     kembali b * 65536 + a
 }

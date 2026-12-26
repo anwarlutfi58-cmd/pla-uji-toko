@@ -1,0 +1,113 @@
+// Uji semantik backend DEX: program yang sama dijalankan
+// VM C dari bytecode benih dan DEX hasil backend lewat
+// penafsir DEX subset; keluaran harus identik persis.
+
+isi penanda = 0
+
+fungsi tandai(nilai) {
+    penanda = penanda + 1
+    kembali nilai
+}
+
+fungsi lempar_jauh() {
+    lempar ["galat", 42]
+}
+
+fungsi utama() {
+    cetak(1 + 2 * 3, (1 + 2) * 3, 10 / 4, 10 % 3, -7 % 3)
+    cetak("a" + 1, 1 + "b", benar + "c", kosong + "d")
+    cetak([1, 2] + [3], panjang([1, 2, 3]))
+    cetak(1 == 1, 1 == "1", benar == 1, "abc" == "abc")
+    cetak("abc" < "abd", "b" > "aa", 2 <= 2, 3 >= 4)
+    cetak(bukan benar, bukan 0, bukan "", bukan kosong)
+    penanda = 0
+    cetak(salah dan tandai(benar), penanda)
+    cetak(benar atau tandai(salah), penanda)
+    cetak(benar dan tandai(benar), penanda)
+    isi jumlah = 0
+    untuk x dalam [10, 20, 30] {
+        jumlah = jumlah + x
+    }
+    cetak(jumlah)
+    isi kamus_uji = {"satu": 1, "dua": 2}
+    untuk k dalam kamus_uji {
+        cetak(k, kamus_uji[k])
+    }
+    untuk huruf dalam "xy" {
+        cetak(huruf)
+    }
+    coba {
+        lempar_jauh()
+    } tangkap e {
+        cetak("tangkap", e)
+    }
+    coba {
+        isi hasil_bagi = 1 / 0
+        cetak("tidak sampai", hasil_bagi)
+    } tangkap e2 {
+        cetak("bagi nol", e2)
+    }
+    isi kunci_nol = dekode64("YQBi")
+    isi kamus_nol = {}
+    kamus_nol[kunci_nol] = "nilai nol"
+    cetak(panjang(kunci_nol), kamus_nol[kunci_nol],
+          ada(kamus_nol, kunci_nol), kunci(kamus_nol))
+    cetak(teks(0), teks(-0), teks(123456789012345))
+    cetak(teks(0.1), teks(1 / 3), teks(1234567.89))
+    cetak(teks(0.000012345678), teks(1000000.5))
+    cetak(teks(angka("1e20")), teks(angka("-2.5e-10")))
+    cetak(angka("  -12.5e2sisa"), angka("0x10"),
+          angka("abc"), angka(""), angka("1e"))
+    cetak(angka(".5"), angka("5."), angka("inf"))
+    cetak(json_teks({"a": [1, benar, kosong], "b": "x\ny"}))
+    cetak(json_urai("{\"a\": [1, true, null], \"b\": 2.5}"))
+    cetak(json_urai("bukan json"), json_urai("[1,2]sisa"))
+    cetak(kode64("halo dunia"), dekode64("aGFsbyBkdW5pYQ=="))
+    cetak(dekode64("!!!"), sidik_sha256("abc"))
+    isi tanggal = tanggal_dari(1700000000)
+    cetak(tanggal)
+    cetak(epoch_dari(tanggal["tahun"], tanggal["bulan"],
+                     tanggal["tanggal"], tanggal["jam"],
+                     tanggal["menit"], tanggal["detik"]))
+    cetak(rentang(5), rentang(2, 8, 2), rentang(0))
+    cetak(pisah_teks("a,b,,c", ","), gabung_teks(
+        ["x", "y"], "-"))
+    cetak(ganti_teks("aaa", "a", "bb"), potong_teks(
+        "abcdef", 2, 99), huruf_besar("aBc9"),
+        huruf_kecil("AbC9"))
+    cetak(rapikan_teks("  halo \t\n"), ulang_teks("ab", 3))
+    cetak(mengandung("abcdef", "cd"), mulai_dengan(
+        "abcdef", "ab"), akhir_dengan("abcdef", "ef"))
+    cetak(lantai(2.7), lantai(-2.7), bulat(2.5), bulat(-2.5))
+    cetak(mutlak(-3), akar(16), akar(-1), pangkat(2, 10))
+    cetak(min(3, 7), maks(3, 7), batas_angka(15, 0, 10))
+    cetak(tanda_angka(-8), tanda_angka(0), tanda_angka(8))
+    cetak(logaritma(1), logaritma(0), eksponen(0))
+    benih_acak(42)
+    cetak(acak(), acak())
+    isi daftar_uji = [1, 2]
+    tambah(daftar_uji, 3)
+    daftar_uji[0] = 9
+    cetak(daftar_uji, daftar_uji[99], daftar_uji[-1])
+    isi kamus_hapus = {"a": 1, "b": 2}
+    cetak(hapus(kamus_hapus, "a"), kamus_hapus,
+          ada(kamus_hapus, "a"))
+    cetak(kamus_hapus.b, kamus_hapus["b"])
+    kamus_hapus.c = 5
+    cetak(kamus_hapus)
+    cetak(teks([1, [2, [3]]]), teks({"x": benar}))
+    tulis_berkas("uji-berkas.txt", "isi berkas")
+    tambah_berkas("uji-berkas.txt", " tambahan")
+    cetak(ada_berkas("uji-berkas.txt"),
+          ukuran_berkas("uji-berkas.txt"),
+          baca_berkas("uji-berkas.txt"))
+    cetak(baca_berkas("tidak-ada.txt") == "",
+          ukuran_berkas("tidak-ada.txt"))
+    buat_folder("folder-uji")
+    tulis_berkas("folder-uji/b.txt", "b")
+    tulis_berkas("folder-uji/a.txt", "a")
+    cetak(daftar_folder("folder-uji"))
+    cetak(hapus_berkas("folder-uji/a.txt"),
+          daftar_folder("folder-uji"))
+    kembali 7
+}
