@@ -44,9 +44,21 @@ fungsi jb_unduh_buka_kerja() {
             } tangkap galat {
                 total_sisa = 0 - 1
             }
-            JB_UNDUH_ALIRAN = dex_panggil(sambungan,
+            isi aliran_mentah = dex_panggil(sambungan,
                 "Ljava/net/URLConnection;", "getInputStream",
                 "Ljava/io/InputStream;", [])
+            // Penyangga 256 KiB: satu bacaan potongan
+            // mengambil banyak paket jaringan sekaligus,
+            // bukan satu paket kecil per panggilan mesin.
+            JB_UNDUH_ALIRAN = aliran_mentah
+            coba {
+                JB_UNDUH_ALIRAN = dex_baru(
+                    "Ljava/io/BufferedInputStream;",
+                    ["Ljava/io/InputStream;", "I"],
+                    aliran_mentah, 262144)
+            } tangkap galat {
+                JB_UNDUH_ALIRAN = aliran_mentah
+            }
         }
         JB_UNDUH_BUKA_HASIL = "kode=" + teks(kode) +
             ";total_sisa=" + teks(total_sisa)
@@ -154,7 +166,7 @@ fungsi mentah_unduh_potongan(jalur, tambah) {
         coba {
             jika JB_UNDUH_PENYANGGA == kosong {
                 JB_UNDUH_PENYANGGA = dex_larik_baru("[B",
-                    65536)
+                    262144)
             }
             jika JB_UNDUH_SESI_BARU {
                 jika JB_UNDUH_BERKAS != kosong {
@@ -167,10 +179,24 @@ fungsi mentah_unduh_potongan(jalur, tambah) {
                     }
                     JB_UNDUH_BERKAS = kosong
                 }
-                JB_UNDUH_BERKAS = dex_baru(
+                isi berkas_mentah = dex_baru(
                     "Ljava/io/FileOutputStream;",
                     ["Ljava/lang/String;", "Z"],
                     dex_teks_java(jalur), tambah != 0)
+                // Penyangga tulis 256 KiB; ditutup (dan
+                // dikosongkan) pada mentah_unduh_tutup
+                // sebelum verifikasi/pasang, dan ukuran
+                // berkas sungguhan yang jadi patokan lanjut
+                // sesudah putus, jadi persen tetap jujur.
+                JB_UNDUH_BERKAS = berkas_mentah
+                coba {
+                    JB_UNDUH_BERKAS = dex_baru(
+                        "Ljava/io/BufferedOutputStream;",
+                        ["Ljava/io/OutputStream;", "I"],
+                        berkas_mentah, 262144)
+                } tangkap galat {
+                    JB_UNDUH_BERKAS = berkas_mentah
+                }
                 JB_UNDUH_SESI_BARU = salah
             }
             jika JB_UNDUH_ALIRAN == kosong atau

@@ -19,6 +19,15 @@ isi MESIN_URL_KATALOG =
 
 // Status pasang/lepas terakhir dan pengumuman tertunda,
 // sama seperti toko_status_teks dan toko_umum_teks di C.
+// Bukti komputer tanpa utas latar: membaca status ikut
+// memajukan satu langkah unduhan (penjadwal tentu). Di APK
+// jembatan mematikan ini, karena utas latar khusus yang
+// mengunduh dan status dibaca dari utas UI saat gambar;
+// membaca jaringan di utas UI dilarang Android dan
+// sambungan akan dianggap putus lalu menunggu jeda
+// coba lagi berulang-ulang (sebab unduhan lama uji-v0.9).
+isi MESIN_STATUS_MAJUKAN_LANGKAH = benar
+
 isi MESIN_STATUS = ""
 isi MESIN_STATUS_BERUBAH = salah
 isi MESIN_UMUM = ""

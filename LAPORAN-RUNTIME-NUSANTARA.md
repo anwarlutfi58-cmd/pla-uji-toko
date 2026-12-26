@@ -428,3 +428,53 @@ Perbaikan uji-v0.9:
 Belum selesai sebelum Bos menguji uji-v0.9 di HP dan
 menyatakan beres. PLA Store resmi dan katalog tidak
 diubah.
+
+## Unduhan lama uji-v0.9, perbaikan uji-v0.10 (27 Des 2026)
+
+Bos menguji uji-v0.9 27 Desember 2026 02.18 WIB:
+install/memperbarui aplikasi lama banget padahal
+ukurannya 4 MB. Akar sebabnya: `toko_unduh_status`
+di pintu mesin ikut memanggil
+`mesin_unduh_langkah(5242880)`, dan status itu dibaca
+layar unduh dari utas UI tiap gambar ulang 500 ms.
+Utas UI jadi ikut berebut potongan dan membaca
+jaringan; Android melarang jaringan di utas UI
+(NetworkOnMainThreadException), potongan kembali -2,
+mesin menganggap sambungan putus, menutup sambungan,
+dan menunggu jeda coba lagi 2, 4, 8, 15, lalu 30
+detik. Kemajuan hanya sepotong-sepotong di antara
+jeda itu. Ini juga menjelaskan putus di tengah pada
+uji-v0.8. Versi C lama tidak punya cacat ini: utas
+unduhan khusus dan status hanya membaca keadaan.
+
+Perbaikan uji-v0.10:
+
+- `MESIN_STATUS_MAJUKAN_LANGKAH`: bukti komputer
+  tanpa utas tetap memajukan langkah dari status
+  (skenario identik), jembatan APK mematikannya di
+  `jb_awal_sekali` karena utas latar khusus yang
+  mengunduh dan status dari UI hanya membaca.
+- Penyangga baca jaringan dan tulis berkas unduhan
+  256 KiB (BufferedInputStream/BufferedOutputStream),
+  potongan mesin 256 KiB, salin sesi pasang 256 KiB.
+  Hitungan komputer 4 MiB: potongan turun dari 256
+  panggilan (per paket 16 KiB tanpa penyangga)
+  menjadi 16 panggilan; jeda putus berulang yang
+  dihilangkan sampai 209 detik kumulatif 10 kali.
+  Berkas ditutup sebelum verifikasi/pasang dan
+  ukuran berkas sungguhan patokan lanjut, persen
+  tetap jujur. Lanjut otomatis, Batal, verifikasi
+  tanda tangan, teks dibungkus tidak berubah.
+- Bukti komputer: skenario toko 855 baris identik,
+  mesin 608 baris identik (putus-lanjut dan Batal
+  tetap lulus), bungkus teks 8 kasus lulus,
+  pemeriksa verifier DEX 0 kesalahan dari 371
+  metode, pemindaian string bersih.
+- DEX 1.089.852 byte; APK 1.113.962 byte
+  (sha256 5017b7d9...), versionCode 10, versionName
+  0.10-uji, tanpa `.so`/`lib/`, izin tetap 7,
+  tanda tangan v1+v2 kunci PLA resmi.
+
+Belum selesai sebelum Bos menguji uji-v0.10 di HP
+dan menyatakan beres. PLA Store resmi dan katalog
+tidak diubah.

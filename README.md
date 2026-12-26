@@ -20,8 +20,8 @@ berkas-berkas pendek per bagian di folder `toko/`
 sama persis uji-v0.2.
 
 APK uji ada di artefak build terbaru (menu Unduh APK
-terbaru), Release prerelease `uji-v0.9`, dan berkas
-`PlaUjiToko-uji-v0.9.apk` di repo ini. PLA Store resmi
+terbaru), Release prerelease `uji-v0.10`, dan berkas
+`PlaUjiToko-uji-v0.10.apk` di repo ini. PLA Store resmi
 tidak berubah sebelum hasil uji di HP dinyatakan beres.
 
 Uji-v0.4 dibangun memakai penyusun Bahasa Nusantara
@@ -98,3 +98,22 @@ tetap 7, tanda tangan v1+v2 kunci PLA resmi.
 Bytecode toko berubah hanya untuk ruang baris pesan
 kepala. Belum selesai sebelum Bos menguji uji-v0.9
 di HP dan menyatakan beres.
+
+Uji-v0.9 diuji Bos 27 Desember 2026 02.18 WIB:
+memperbarui aplikasi 4 MB lama banget. Sebabnya
+status unduhan yang dibaca layar (utas UI) ikut
+memajukan langkah unduhan, jadi utas UI ikut membaca
+jaringan; Android melarangnya, sambungan dianggap
+putus, dan unduhan menunggu jeda coba lagi
+2, 4, 8, 15, lalu 30 detik berulang-ulang. Uji-v0.10
+mematikan majuan langkah dari status di APK (utas
+latar khusus yang mengunduh; bukti komputer tanpa
+utas tetap memajukan dari status), penyangga baca
+dan tulis unduhan 256 KiB, salin sesi pasang
+256 KiB. Lanjut otomatis, Batal, persen jujur,
+verifikasi, dan teks dibungkus tidak berubah.
+DEX 1.089.852 byte, pemeriksa verifier 0 kesalahan
+dari 371 metode; APK 1.113.962 byte tanpa `.so`,
+izin tetap 7, tanda tangan v1+v2 kunci PLA resmi.
+Belum selesai sebelum Bos menguji uji-v0.10 di HP
+dan menyatakan beres.

@@ -207,6 +207,11 @@ fungsi jb_awal_sekali() {
         "Ljava/lang/Object;", [])
     dex_statis("L{paket}/Program;", "__awal",
         "Ljava/lang/Object;", [])
+    // Utas latar khusus yang mengunduh; status dari utas
+    // UI tidak boleh ikut membaca jaringan (dilarang
+    // Android, sambungan dianggap putus dan unduhan
+    // menunggu jeda coba lagi berulang-ulang).
+    MESIN_STATUS_MAJUKAN_LANGKAH = salah
     JB_AWAL_SUDAH = benar
     kembali kosong
 }

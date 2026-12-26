@@ -284,7 +284,7 @@ fungsi mentah_pasang_sesi(jalur, paket, nama, aksi,
         kembali jb_status_gagal(
             "sesi pemasangan gagal dibuat")
     }
-    // Salin berkas ke sesi per 64 KiB; kunci utama dilepas
+    // Salin berkas ke sesi per 256 KiB; kunci utama dilepas
     // selama menyalin agar gambar dan penerima tidak macet.
     isi tersalin = salah
     isi aliran_tulis = kosong
@@ -298,7 +298,7 @@ fungsi mentah_pasang_sesi(jalur, paket, nama, aksi,
             dex_teks_java("package"), 0, ukuran_berkas)
         aliran_baca = dex_baru("Ljava/io/FileInputStream;",
             ["Ljava/lang/String;"], dex_teks_java(jalur))
-        isi penyangga = dex_larik_baru("[B", 65536)
+        isi penyangga = dex_larik_baru("[B", 262144)
         isi jalan = benar
         tersalin = benar
         selama jalan {

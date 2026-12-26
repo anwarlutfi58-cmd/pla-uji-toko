@@ -106,7 +106,9 @@ fungsi panggil_mesin(nama, args) {
             arg_teks(args, 0), arg_teks(args, 1)))
     }
     jika nama == "toko_unduh_status" {
-        mesin_unduh_langkah(5242880)
+        jika MESIN_STATUS_MAJUKAN_LANGKAH {
+            mesin_unduh_langkah(5242880)
+        }
         kembali nilai_teks(mesin_unduh_status())
     }
     jika nama == "toko_unduh_batal" {
