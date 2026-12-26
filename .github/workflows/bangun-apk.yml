@@ -30,10 +30,3 @@ jobs:
           path: PlaUjiToko-uji-v0.7.apk
           if-no-files-found: error
           retention-days: 90
-      - name: Terbitkan ke GitHub Release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: anwarlutfi58-cmd/pla-uji-toko
-        run: |
-          gh release view uji-v0.7 >/dev/null 2>&1 || gh release create uji-v0.7 --prerelease --title "PlaUjiToko uji v0.7 (tanpa runtime C, DEX Nusantara sendiri)" --notes "Tanpa runtime C: runtime, mesin toko, dan jembatan Android Bahasa Nusantara dikompilasi backend sendiri menjadi satu DEX 1.052.044 byte, 16 kelas, 367 metode; APK 1.075.118 byte tanpa pustaka asli, bytecode toko dan tampilan tidak berubah, izin tetap 7, tanda tangan v1+v2 kunci PLA resmi. Aplikasi uji terpisah, bukan PLA Store resmi. Belum selesai sebelum diuji di HP dan dinyatakan beres."
-          gh release upload uji-v0.7 PlaUjiToko-uji-v0.7.apk --clobber
