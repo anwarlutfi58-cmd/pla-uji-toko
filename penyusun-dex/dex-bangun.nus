@@ -1,0 +1,394 @@
+// Penyusun DEX Bahasa Nusantara sendiri.
+// Bagian: bangun berkas DEX lengkap dari daftar kelas_dex:
+// tabel id, type_list, string_data, code_item, class_data,
+// map_list, kepala dengan SHA-1 dan Adler32. Tata letak
+// sama seperti pembuat DEX lama agar keluarannya dapat
+// dibandingkan byte demi byte.
+
+fungsi dex_bangun(daftar_kelas) {
+    isi tabel = dex_kumpulkan(daftar_kelas)
+    isi idx_teks = tabel["idx_teks"]
+    isi idx_jenis = tabel["idx_jenis"]
+    isi idx_proto = tabel["idx_proto"]
+    isi idx_field = tabel["idx_field"]
+    isi idx_metode = tabel["idx_metode"]
+
+    isi ukuran_kepala = 112
+    isi off_string_ids = ukuran_kepala
+    isi off_type_ids = off_string_ids +
+        4 * panjang(tabel["teks"])
+    isi off_proto_ids = off_type_ids +
+        4 * panjang(tabel["jenis"])
+    isi off_field_ids = off_proto_ids +
+        12 * panjang(tabel["proto"])
+    isi off_method_ids = off_field_ids +
+        8 * panjang(tabel["field"])
+    isi off_class_defs = off_method_ids +
+        8 * panjang(tabel["metode"])
+    isi off_data = off_class_defs + 32 * panjang(tabel["kelas"])
+
+    // Bagian data dibangun sebagai daftar potongan; panjang
+    // berjalan dicatat agar offset tiap item diketahui.
+    isi potongan = []
+    isi panjang_data = 0
+    isi peta = []
+
+    fungsi tambah_data(data) {
+        tambah(potongan, data)
+        panjang_data = panjang_data + panjang(data)
+    }
+    fungsi sejajarkan4() {
+        selama (off_data + panjang_data) % 4 != 0 {
+            tambah_data(byte_satu(0))
+        }
+    }
+    fungsi posisi_data() {
+        kembali off_data + panjang_data
+    }
+
+    // type_list parameter proto, lalu antarmuka kelas_dex.
+    isi off_type_list = {}
+    isi daftar_off_type_list = []
+    untuk proto dalam tabel["proto"] {
+        jika panjang(proto[1]) > 0 {
+            sejajarkan4()
+            isi off = posisi_data()
+            off_type_list[dex_kunci_proto(proto[0],
+                proto[1])] = off
+            tambah(daftar_off_type_list, off)
+            isi bagian = [u32le(panjang(proto[1]))]
+            untuk p dalam proto[1] {
+                tambah(bagian, u16le(idx_jenis[p]))
+            }
+            jika panjang(proto[1]) % 2 == 1 {
+                tambah(bagian, u16le(0))
+            }
+            tambah_data(gabung_teks(bagian, ""))
+        }
+    }
+    isi off_antarmuka = {}
+    untuk kelas_dex dalam tabel["kelas"] {
+        jika panjang(kelas_dex["antarmuka"]) > 0 {
+            sejajarkan4()
+            isi off = posisi_data()
+            off_antarmuka[kelas_dex["deskriptor"]] = off
+            tambah(daftar_off_type_list, off)
+            isi bagian = [u32le(panjang(kelas_dex["antarmuka"]))]
+            untuk a dalam kelas_dex["antarmuka"] {
+                tambah(bagian, u16le(idx_jenis[a]))
+            }
+            jika panjang(kelas_dex["antarmuka"]) % 2 == 1 {
+                tambah(bagian, u16le(0))
+            }
+            tambah_data(gabung_teks(bagian, ""))
+        }
+    }
+    jika panjang(daftar_off_type_list) > 0 {
+        tambah(peta, [4097, panjang(daftar_off_type_list),
+            dex_min_daftar(daftar_off_type_list)])
+    }
+
+    // string_data
+    isi off_string_data = []
+    untuk teks dalam tabel["teks"] {
+        tambah(off_string_data, posisi_data())
+        tambah_data(dex_uleb128(dex_panjang_utf16(teks)) +
+            dex_mutf8(teks) + byte_satu(0))
+    }
+    jika panjang(off_string_data) > 0 {
+        tambah(peta, [8194, panjang(off_string_data),
+            off_string_data[0]])
+    }
+
+    // code_item sebelum class_data agar code_off diketahui.
+    // Kunci peta: deskriptor + nama + proto metode.
+    isi off_code = {}
+    isi daftar_off_code = []
+    untuk kelas_dex dalam tabel["kelas"] {
+        untuk metode dalam kelas_dex["metode"] {
+            jika metode["kode"] != kosong {
+                sejajarkan4()
+                isi off = posisi_data()
+                off_code[dex_kunci_metode(
+                    kelas_dex["deskriptor"], metode["nama"],
+                    metode["kembali"],
+                    metode["parameter"])] = off
+                tambah(daftar_off_code, off)
+                tambah_data(dex_bangun_code_item(
+                    metode["kode"], tabel))
+            }
+        }
+    }
+    jika panjang(daftar_off_code) > 0 {
+        tambah(peta, [8193, panjang(daftar_off_code),
+            dex_min_daftar(daftar_off_code)])
+    }
+
+    // class_data; tanpa penyelarasan di antara item.
+    isi off_class_data = {}
+    isi daftar_off_class_data = []
+    untuk kelas_dex dalam tabel["kelas"] {
+        jika panjang(kelas_dex["field"]) > 0 atau
+                panjang(kelas_dex["metode"]) > 0 {
+            off_class_data[kelas_dex["deskriptor"]] =
+                posisi_data()
+            tambah(daftar_off_class_data, posisi_data())
+            isi field_statis = dex_saring_urut_field(
+                kelas_dex, benar, idx_field)
+            isi field_instans = dex_saring_urut_field(
+                kelas_dex, salah, idx_field)
+            isi metode_langsung = dex_saring_urut_metode(
+                kelas_dex, benar, idx_metode)
+            isi metode_virtual = dex_saring_urut_metode(
+                kelas_dex, salah, idx_metode)
+            isi bagian = [
+                dex_uleb128(panjang(field_statis)) +
+                dex_uleb128(panjang(field_instans)) +
+                dex_uleb128(panjang(metode_langsung)) +
+                dex_uleb128(panjang(metode_virtual))]
+            dex_tulis_field_class_data(bagian, kelas_dex,
+                field_statis, idx_field)
+            dex_tulis_field_class_data(bagian, kelas_dex,
+                field_instans, idx_field)
+            dex_tulis_metode_class_data(bagian, kelas_dex,
+                metode_langsung, idx_metode, off_code)
+            dex_tulis_metode_class_data(bagian, kelas_dex,
+                metode_virtual, idx_metode, off_code)
+            tambah_data(gabung_teks(bagian, ""))
+        }
+    }
+    jika panjang(daftar_off_class_data) > 0 {
+        tambah(peta, [8192, panjang(daftar_off_class_data),
+            dex_min_daftar(daftar_off_class_data)])
+    }
+
+    // map_list terakhir, entri terurut menurut offset.
+    sejajarkan4()
+    isi off_map = posisi_data()
+    isi entri_peta = [[0, 1, 0]]
+    jika panjang(tabel["teks"]) > 0 {
+        tambah(entri_peta, [1, panjang(tabel["teks"]),
+            off_string_ids])
+    }
+    jika panjang(tabel["jenis"]) > 0 {
+        tambah(entri_peta, [2, panjang(tabel["jenis"]),
+            off_type_ids])
+    }
+    jika panjang(tabel["proto"]) > 0 {
+        tambah(entri_peta, [3, panjang(tabel["proto"]),
+            off_proto_ids])
+    }
+    jika panjang(tabel["field"]) > 0 {
+        tambah(entri_peta, [4, panjang(tabel["field"]),
+            off_field_ids])
+    }
+    jika panjang(tabel["metode"]) > 0 {
+        tambah(entri_peta, [5, panjang(tabel["metode"]),
+            off_method_ids])
+    }
+    jika panjang(tabel["kelas"]) > 0 {
+        tambah(entri_peta, [6, panjang(tabel["kelas"]),
+            off_class_defs])
+    }
+    untuk butir dalam peta {
+        tambah(entri_peta, butir)
+    }
+    tambah(entri_peta, [4096, 1, off_map])
+    entri_peta = dex_urut(entri_peta,
+        fungsi(a, b) { kembali a[2] - b[2] })
+    isi bagian_peta = [u32le(panjang(entri_peta))]
+    untuk entri dalam entri_peta {
+        tambah(bagian_peta, u16le(entri[0]) + u16le(0) +
+            u32le(entri[1]) + u32le(entri[2]))
+    }
+    tambah_data(gabung_teks(bagian_peta, ""))
+
+    isi ukuran_berkas = off_data + panjang_data
+
+    // Tabel id + class_defs.
+    isi badan = []
+    untuk offset dalam off_string_data {
+        tambah(badan, u32le(offset))
+    }
+    untuk deskriptor dalam tabel["jenis"] {
+        tambah(badan, u32le(idx_teks[deskriptor]))
+    }
+    untuk proto dalam tabel["proto"] {
+        isi kunci = dex_kunci_proto(proto[0], proto[1])
+        isi off_list = 0
+        jika ada(off_type_list, kunci) {
+            off_list = off_type_list[kunci]
+        }
+        tambah(badan, u32le(idx_teks[dex_shorty(proto[0],
+            proto[1])]) + u32le(idx_jenis[proto[0]]) +
+            u32le(off_list))
+    }
+    untuk field dalam tabel["field"] {
+        tambah(badan, u16le(idx_jenis[field[0]]) +
+            u16le(idx_jenis[field[2]]) +
+            u32le(idx_teks[field[1]]))
+    }
+    untuk metode dalam tabel["metode"] {
+        tambah(badan, u16le(idx_jenis[metode[0]]) +
+            u16le(idx_proto[dex_kunci_proto(metode[2],
+                metode[3])]) + u32le(idx_teks[metode[1]]))
+    }
+    untuk kelas_dex dalam tabel["kelas"] {
+        isi idx_induk = 4294967295
+        jika kelas_dex["induk"] != "" {
+            idx_induk = idx_jenis[kelas_dex["induk"]]
+        }
+        isi off_iface = 0
+        jika ada(off_antarmuka, kelas_dex["deskriptor"]) {
+            off_iface = off_antarmuka[kelas_dex["deskriptor"]]
+        }
+        isi idx_sumber = 4294967295
+        jika kelas_dex["sumber"] != "" {
+            idx_sumber = idx_teks[kelas_dex["sumber"]]
+        }
+        isi off_cd = 0
+        jika ada(off_class_data, kelas_dex["deskriptor"]) {
+            off_cd = off_class_data[kelas_dex["deskriptor"]]
+        }
+        tambah(badan, u32le(idx_jenis[kelas_dex["deskriptor"]]) +
+            u32le(kelas_dex["akses"]) + u32le(idx_induk) +
+            u32le(off_iface) + u32le(idx_sumber) +
+            u32le(0) + u32le(off_cd) + u32le(0))
+    }
+
+    // Kepala DEX 112 byte.
+    isi kepala_bagian = []
+    isi i = 0
+    selama i < ukuran_kepala {
+        tambah(kepala_bagian, byte_satu(0))
+        i = i + 1
+    }
+    isi kepala = gabung_teks(kepala_bagian, "")
+    kepala = dex_tulis_pada(kepala, 0,
+        "dex" + byte_satu(10) + "035" + byte_satu(0))
+    kepala = dex_tulis_u32_pada(kepala, 32, ukuran_berkas)
+    kepala = dex_tulis_u32_pada(kepala, 36, ukuran_kepala)
+    kepala = dex_tulis_u32_pada(kepala, 40, 305419896)
+    kepala = dex_tulis_u32_pada(kepala, 52, off_map)
+    kepala = dex_tulis_pasangan(kepala, 56,
+        tabel["teks"], off_string_ids)
+    kepala = dex_tulis_pasangan(kepala, 64,
+        tabel["jenis"], off_type_ids)
+    kepala = dex_tulis_pasangan(kepala, 72,
+        tabel["proto"], off_proto_ids)
+    kepala = dex_tulis_pasangan(kepala, 80,
+        tabel["field"], off_field_ids)
+    kepala = dex_tulis_pasangan(kepala, 88,
+        tabel["metode"], off_method_ids)
+    kepala = dex_tulis_pasangan(kepala, 96,
+        tabel["kelas"], off_class_defs)
+    kepala = dex_tulis_u32_pada(kepala, 104, panjang_data)
+    kepala = dex_tulis_u32_pada(kepala, 108, off_data)
+
+    isi isi_dex = kepala + gabung_teks(badan, "") +
+        gabung_teks(potongan, "")
+    // signature SHA-1 byte 32..akhir di offset 12,
+    // checksum Adler32 byte 12..akhir di offset 8.
+    isi tanda = dex_sha1(potong_teks(isi_dex, 32,
+        panjang(isi_dex)))
+    isi_dex = dex_tulis_pada(isi_dex, 12, tanda)
+    isi checksum = dex_adler32(potong_teks(isi_dex, 12,
+        panjang(isi_dex)))
+    isi_dex = dex_tulis_u32_pada(isi_dex, 8, checksum)
+    kembali isi_dex
+}
+
+fungsi dex_min_daftar(daftar) {
+    isi hasil = daftar[0]
+    untuk nilai dalam daftar {
+        jika nilai < hasil {
+            hasil = nilai
+        }
+    }
+    kembali hasil
+}
+
+fungsi dex_saring_urut_field(kelas_dex, statis, idx_field) {
+    isi hasil = []
+    untuk field dalam kelas_dex["field"] {
+        jika dex_field_statis(field) == statis {
+            tambah(hasil, field)
+        }
+    }
+    kembali dex_urut(hasil, fungsi(a, b) {
+        kembali idx_field[dex_kunci_field(
+            kelas_dex["deskriptor"], a["nama"], a["jenis"])] -
+            idx_field[dex_kunci_field(kelas_dex["deskriptor"],
+                b["nama"], b["jenis"])]
+    })
+}
+
+fungsi dex_saring_urut_metode(kelas_dex, langsung, idx_metode) {
+    isi hasil = []
+    untuk metode dalam kelas_dex["metode"] {
+        jika dex_metode_langsung(metode) == langsung {
+            tambah(hasil, metode)
+        }
+    }
+    kembali dex_urut(hasil, fungsi(a, b) {
+        kembali idx_metode[dex_kunci_metode(
+            kelas_dex["deskriptor"], a["nama"], a["kembali"],
+            a["parameter"])] -
+            idx_metode[dex_kunci_metode(kelas_dex["deskriptor"],
+                b["nama"], b["kembali"], b["parameter"])]
+    })
+}
+
+fungsi dex_tulis_field_class_data(bagian, kelas_dex, daftar,
+        idx_field) {
+    isi sebelumnya = 0
+    untuk field dalam daftar {
+        isi idx = idx_field[dex_kunci_field(
+            kelas_dex["deskriptor"], field["nama"],
+            field["jenis"])]
+        tambah(bagian, dex_uleb128(idx - sebelumnya) +
+            dex_uleb128(field["akses"]))
+        sebelumnya = idx
+    }
+    kembali kosong
+}
+
+fungsi dex_tulis_metode_class_data(bagian, kelas_dex, daftar,
+        idx_metode, off_code) {
+    isi sebelumnya = 0
+    untuk metode dalam daftar {
+        isi kunci = dex_kunci_metode(kelas_dex["deskriptor"],
+            metode["nama"], metode["kembali"],
+            metode["parameter"])
+        isi idx = idx_metode[kunci]
+        isi off = 0
+        jika ada(off_code, kunci) {
+            off = off_code[kunci]
+        }
+        tambah(bagian, dex_uleb128(idx - sebelumnya) +
+            dex_uleb128(metode["akses"]) +
+            dex_uleb128(off))
+        sebelumnya = idx
+    }
+    kembali kosong
+}
+
+fungsi dex_tulis_pada(data, posisi, potong) {
+    kembali potong_teks(data, 0, posisi) + potong +
+        potong_teks(data, posisi + panjang(potong),
+            panjang(data))
+}
+
+fungsi dex_tulis_u32_pada(data, posisi, nilai) {
+    kembali dex_tulis_pada(data, posisi, u32le(nilai))
+}
+
+fungsi dex_tulis_pasangan(kepala, posisi, daftar, offset) {
+    isi hasil = dex_tulis_u32_pada(kepala, posisi,
+        panjang(daftar))
+    isi off = 0
+    jika panjang(daftar) > 0 {
+        off = offset
+    }
+    kembali dex_tulis_u32_pada(hasil, posisi + 4, off)
+}

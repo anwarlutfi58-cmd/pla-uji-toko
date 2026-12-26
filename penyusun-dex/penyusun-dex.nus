@@ -1,0 +1,66 @@
+// Penyusun DEX Bahasa Nusantara jalur pertama, ditulis
+// dalam Bahasa Nusantara sendiri, menggantikan pembuat
+// DEX Python (jalur-pertama/alat/buat_dex.py) untuk mode
+// toko. Tahap 3 runtime Nusantara PlaUjiToko.
+//
+// Antarmuka: utama() membaca "dex-masuk.txt" di folder
+// kerja berisi 3 baris:
+//   baris 1: paket aplikasi, mis. id.pla.ujitoko
+//   baris 2: jalur berkas keluaran classes.dex
+//   baris 3: mode, saat ini "toko"
+// Kesalahan dicetak jelas lalu dilempar.
+//
+// Benih awal yang jujur: berkas ini dikompilasi penyusun
+// Nusantara (yang benihnya sekali dari Python, terbukti
+// mengompilasi dirinya identik) dan dijalankan VM C
+// desktop sebagai alat bangun. DEX yang dihasilkan untuk
+// mode toko terbukti identik byte demi byte dengan
+// pembuat DEX lama; lihat uji-dex/.
+
+masukkan "../penyusun/teks-bantu.nus"
+masukkan "../pengemas/byte.nus"
+masukkan "dex-byte.nus"
+masukkan "dex-hash.nus"
+masukkan "dex-kode.nus"
+masukkan "dex-kode-lanjut.nus"
+masukkan "dex-tabel.nus"
+masukkan "dex-bangun.nus"
+masukkan "dex-toko.nus"
+
+fungsi jalankan_penyusun_dex() {
+    jika bukan ada_berkas("dex-masuk.txt") {
+        lempar "berkas dex-masuk.txt tidak ditemukan di " +
+            "folder kerja; isinya 3 baris: paket, jalur " +
+            "keluaran .dex, mode toko"
+    }
+    isi baris = pisah_baris(baca_berkas("dex-masuk.txt"))
+    jika panjang(baris) < 3 {
+        lempar "dex-masuk.txt harus berisi 3 baris: paket, " +
+            "jalur keluaran .dex, mode toko"
+    }
+    isi paket = pangkas_spasi(baris[0])
+    isi keluaran = pangkas_spasi(baris[1])
+    isi mode = pangkas_spasi(baris[2])
+    jika mode != "toko" {
+        lempar "mode penyusun DEX belum dikenal: " + mode +
+            " (yang ada: toko)"
+    }
+    isi data = dex_bangun(dex_kelas_toko(paket))
+    jika bukan tulis_berkas(keluaran, data) {
+        lempar "gagal menulis DEX keluaran: " + keluaran
+    }
+    cetak("Penyusun DEX Nusantara selesai: " + keluaran +
+        " (" + teks(panjang(data)) + " byte)")
+    kembali kosong
+}
+
+fungsi utama() {
+    siapkan_peta_byte()
+    coba {
+        jalankan_penyusun_dex()
+    } tangkap galat {
+        cetak("Galat penyusun DEX: " + teks(galat))
+        lempar galat
+    }
+    kembali kosong
+}

@@ -1,0 +1,164 @@
+// Penyusun DEX Bahasa Nusantara sendiri.
+// Bagian: SHA-1 dan Adler32 untuk kepala DEX, dihitung
+// dengan aritmetika 32 bit tanpa operator bit (angka VM
+// adalah double, tepat sampai 2^53).
+
+isi DEX_MOD32 = 4294967296
+
+fungsi dex_mod32(nilai) {
+    isi hasil = nilai % DEX_MOD32
+    jika hasil < 0 {
+        hasil = hasil + DEX_MOD32
+    }
+    kembali hasil
+}
+
+// Operasi bit 32 bit per bit, seperti xor32 pengemas.
+fungsi dex_bit32(a, b, jenis) {
+    isi hasil = 0
+    isi pangkat = 1
+    isi i = 0
+    selama i < 32 {
+        isi bit_a = lantai(a / pangkat) % 2
+        isi bit_b = lantai(b / pangkat) % 2
+        isi bit = 0
+        jika jenis == "dan" dan bit_a == 1 dan bit_b == 1 {
+            bit = 1
+        }
+        jika jenis == "atau" dan (bit_a == 1 atau bit_b == 1) {
+            bit = 1
+        }
+        jika jenis == "xor" dan bit_a != bit_b {
+            bit = 1
+        }
+        hasil = hasil + bit * pangkat
+        pangkat = pangkat * 2
+        i = i + 1
+    }
+    kembali hasil
+}
+
+fungsi dex_dan32(a, b) {
+    kembali dex_bit32(a, b, "dan")
+}
+
+fungsi dex_atau32(a, b) {
+    kembali dex_bit32(a, b, "atau")
+}
+
+fungsi dex_xor32(a, b) {
+    kembali dex_bit32(a, b, "xor")
+}
+
+fungsi dex_bukan32(a) {
+    kembali 4294967295 - a
+}
+
+fungsi dex_putar_kiri32(a, geser) {
+    isi pengali = pangkat(2, geser)
+    kembali dex_mod32(a * pengali) +
+        lantai(a / pangkat(2, 32 - geser))
+}
+
+fungsi dex_u32be(data, i) {
+    kembali byte_pada(data, i) * 16777216 +
+        byte_pada(data, i + 1) * 65536 +
+        byte_pada(data, i + 2) * 256 +
+        byte_pada(data, i + 3)
+}
+
+fungsi dex_tulis_u32be(nilai) {
+    kembali byte_satu(lantai(nilai / 16777216)) +
+        byte_satu(lantai(nilai / 65536)) +
+        byte_satu(lantai(nilai / 256)) +
+        byte_satu(nilai)
+}
+
+// SHA-1 mentah 20 byte dari teks byte.
+fungsi dex_sha1(data) {
+    isi panjang_bit = panjang(data) * 8
+    isi pesan = data + byte_satu(128)
+    selama panjang(pesan) % 64 != 56 {
+        pesan = pesan + byte_satu(0)
+    }
+    // Panjang bit 64 bit big-endian; DEX kita jauh di bawah
+    // 2^32 bit, empat byte atas nol.
+    pesan = pesan + u32le(0)
+    pesan = pesan + dex_tulis_u32be(panjang_bit)
+    isi h = [1732584193, 4023233417, 2562383102,
+             271733878, 3285377520]
+    isi blok = 0
+    selama blok < panjang(pesan) {
+        isi w = []
+        isi t = 0
+        selama t < 16 {
+            tambah(w, dex_u32be(pesan, blok + t * 4))
+            t = t + 1
+        }
+        selama t < 80 {
+            isi campur = dex_xor32(
+                dex_xor32(w[t - 3], w[t - 8]),
+                dex_xor32(w[t - 14], w[t - 16]))
+            tambah(w, dex_putar_kiri32(campur, 1))
+            t = t + 1
+        }
+        isi a = h[0]
+        isi b = h[1]
+        isi c = h[2]
+        isi d = h[3]
+        isi e = h[4]
+        t = 0
+        selama t < 80 {
+            isi f = 0
+            isi k = 0
+            jika t < 20 {
+                f = dex_atau32(dex_dan32(b, c),
+                    dex_dan32(dex_bukan32(b), d))
+                k = 1518500249
+            } kalau tidak jika t < 40 {
+                f = dex_xor32(dex_xor32(b, c), d)
+                k = 1859775393
+            } kalau tidak jika t < 60 {
+                f = dex_atau32(
+                    dex_atau32(dex_dan32(b, c), dex_dan32(b, d)),
+                    dex_dan32(c, d))
+                k = 2400959708
+            } kalau tidak {
+                f = dex_xor32(dex_xor32(b, c), d)
+                k = 3395469782
+            }
+            isi sementara = dex_mod32(
+                dex_putar_kiri32(a, 5) + f + e + k + w[t])
+            e = d
+            d = c
+            c = dex_putar_kiri32(b, 30)
+            b = a
+            a = sementara
+            t = t + 1
+        }
+        h[0] = dex_mod32(h[0] + a)
+        h[1] = dex_mod32(h[1] + b)
+        h[2] = dex_mod32(h[2] + c)
+        h[3] = dex_mod32(h[3] + d)
+        h[4] = dex_mod32(h[4] + e)
+        blok = blok + 64
+    }
+    isi bagian = []
+    untuk nilai dalam h {
+        tambah(bagian, dex_tulis_u32be(nilai))
+    }
+    kembali gabung_teks(bagian, "")
+}
+
+// Adler32 seperti zlib.adler32, untuk checksum kepala DEX.
+fungsi dex_adler32(data) {
+    isi a = 1
+    isi b = 0
+    isi i = 0
+    selama i < panjang(data) {
+        a = (a + byte_pada(data, i)) % 65521
+        b = (b + a) % 65521
+        i = i + 1
+    }
+    kembali b * 65536 + a
+}

@@ -1,0 +1,223 @@
+// Penyusun DEX Bahasa Nusantara sendiri.
+// Bagian: kelas_dex DEX khusus toko, sama persis dengan
+// keluaran pembuat DEX lama mode toko (buat_dex.py
+// --toko): MainActivity, PenerimaAksi, PendengarSentuh,
+// PendengarPermukaan, PendengarKlik, PendengarSinkron.
+// Kelas-kelas_dex ini jembatan tipis ke runtime native;
+// tahap berikutnya mengganti metode native-nya dengan
+// runtime Nusantara di DEX tanpa pustaka C.
+
+isi DEX_ACTIVITY = "Landroid/app/Activity;"
+isi DEX_BUNDLE = "Landroid/os/Bundle;"
+isi DEX_INTENT = "Landroid/content/Intent;"
+isi DEX_CONTEXT = "Landroid/content/Context;"
+isi DEX_RECEIVER = "Landroid/content/BroadcastReceiver;"
+isi DEX_OBJECT = "Ljava/lang/Object;"
+isi DEX_STRING = "Ljava/lang/String;"
+isi DEX_SYSTEM = "Ljava/lang/System;"
+isi DEX_VIEW = "Landroid/view/View;"
+isi DEX_MOTION = "Landroid/view/MotionEvent;"
+isi DEX_ON_TOUCH = "Landroid/view/View$OnTouchListener;"
+isi DEX_HOLDER = "Landroid/view/SurfaceHolder;"
+isi DEX_HOLDER_CB = "Landroid/view/SurfaceHolder$Callback;"
+isi DEX_ON_CLICK = "Landroid/view/View$OnClickListener;"
+isi DEX_RUNNABLE = "Ljava/lang/Runnable;"
+isi DEX_STRING_ARRAY = "[Ljava/lang/String;"
+isi DEX_INT_ARRAY = "[I"
+
+fungsi dex_muat_native(kelas_dex) {
+    dex_tambah_metode(kelas_dex, "<clinit>", "V", [],
+        DEX_STATIS + DEX_KONSTRUKTOR,
+        dex_kode(1, 0, 1, [
+            ["const-string", 0, "nusantara"],
+            ["invoke-static",
+                [DEX_SYSTEM, "loadLibrary", "V",
+                    [DEX_STRING]], [0]],
+            ["return-void"]
+        ]))
+    kembali kosong
+}
+
+fungsi dex_konstruktor(kelas_dex, induk) {
+    // Konstruktor induk wajib invoke-direct, bukan
+    // invoke-super: verifier ART menolak invoke-super
+    // ke <init> dan kelas_dex gagal dimuat.
+    dex_tambah_metode(kelas_dex, "<init>", "V", [],
+        DEX_PUBLIK + DEX_KONSTRUKTOR,
+        dex_kode(1, 1, 1, [
+            ["invoke-direct", [induk, "<init>", "V", []],
+                [0]],
+            ["return-void"]
+        ]))
+    kembali kosong
+}
+
+fungsi dex_native(kelas_dex, nama, jenis_kembali, parameter) {
+    dex_tambah_metode(kelas_dex, nama, jenis_kembali, parameter,
+        DEX_PUBLIK + DEX_NATIVE, kosong)
+    kembali kosong
+}
+
+// Metode penerus satu panggilan virtual ke metode native
+// bernama sama-sama di kelas_dex ini, lalu return-void.
+fungsi dex_penerus(kelas_dex, nama, parameter, nama_native,
+        register, masuk, keluar, regs) {
+    dex_tambah_metode(kelas_dex, nama, "V", parameter,
+        DEX_PUBLIK,
+        dex_kode(register, masuk, keluar, [
+            ["invoke-virtual",
+                [kelas_dex["deskriptor"], nama_native, "V",
+                    parameter], regs],
+            ["return-void"]
+        ]))
+    kembali kosong
+}
+
+fungsi dex_kelas_toko(paket) {
+    isi jalur = "L" + ganti_teks(paket, ".", "/") + "/"
+    isi desk_main = jalur + "MainActivity;"
+    isi desk_penerima = jalur + "PenerimaAksi;"
+    isi desk_sentuh = jalur + "PendengarSentuh;"
+    isi desk_permukaan = jalur + "PendengarPermukaan;"
+    isi desk_klik = jalur + "PendengarKlik;"
+    isi desk_sinkron = jalur + "PendengarSinkron;"
+    isi daftar = []
+
+    isi utama = dex_kelas(desk_main, DEX_ACTIVITY,
+        DEX_PUBLIK, "MainActivity.nus", [])
+    dex_muat_native(utama)
+    dex_konstruktor(utama, DEX_ACTIVITY)
+    dex_tambah_metode(utama, "onCreate", "V", [DEX_BUNDLE],
+        DEX_TERLINDUNG,
+        dex_kode(2, 2, 2, [
+            ["invoke-super",
+                [DEX_ACTIVITY, "onCreate", "V",
+                    [DEX_BUNDLE]], [0, 1]],
+            ["invoke-virtual",
+                [desk_main, "nativeMulai", "V", []], [0]],
+            ["return-void"]
+        ]))
+    dex_tambah_metode(utama, "onRequestPermissionsResult",
+        "V", ["I", DEX_STRING_ARRAY, DEX_INT_ARRAY],
+        DEX_PUBLIK,
+        dex_kode(4, 4, 4, [
+            ["invoke-super",
+                [DEX_ACTIVITY, "onRequestPermissionsResult",
+                    "V", ["I", DEX_STRING_ARRAY,
+                        DEX_INT_ARRAY]], [0, 1, 2, 3]],
+            ["invoke-virtual",
+                [desk_main, "nativeHasilIzin", "V",
+                    ["I", DEX_STRING_ARRAY, DEX_INT_ARRAY]],
+                [0, 1, 2, 3]],
+            ["return-void"]
+        ]))
+    dex_tambah_metode(utama, "onActivityResult", "V",
+        ["I", "I", DEX_INTENT], DEX_TERLINDUNG,
+        dex_kode(4, 4, 4, [
+            ["invoke-super",
+                [DEX_ACTIVITY, "onActivityResult", "V",
+                    ["I", "I", DEX_INTENT]], [0, 1, 2, 3]],
+            ["invoke-virtual",
+                [desk_main, "nativeHasilAktivitas", "V",
+                    ["I", "I", DEX_INTENT]], [0, 1, 2, 3]],
+            ["return-void"]
+        ]))
+    dex_tambah_metode(utama, "onDestroy", "V", [],
+        DEX_TERLINDUNG,
+        dex_kode(1, 1, 1, [
+            ["invoke-virtual",
+                [desk_main, "nativeHancur", "V", []], [0]],
+            ["invoke-super",
+                [DEX_ACTIVITY, "onDestroy", "V", []], [0]],
+            ["return-void"]
+        ]))
+    dex_tambah_metode(utama, "onBackPressed", "V", [],
+        DEX_PUBLIK,
+        dex_kode(2, 1, 1, [
+            ["invoke-virtual",
+                [desk_main, "nativeKembali", "Z", []], [1]],
+            ["move-result", 0],
+            ["if-nez", 0, "selesai"],
+            ["invoke-super",
+                [DEX_ACTIVITY, "onBackPressed", "V", []],
+                [1]],
+            ["label", "selesai"],
+            ["return-void"]
+        ]))
+    dex_native(utama, "nativeKembali", "Z", [])
+    dex_native(utama, "nativeMulai", "V", [])
+    dex_native(utama, "nativeHasilAktivitas", "V",
+        ["I", "I", DEX_INTENT])
+    dex_native(utama, "nativeHasilIzin", "V",
+        ["I", DEX_STRING_ARRAY, DEX_INT_ARRAY])
+    dex_native(utama, "nativeHancur", "V", [])
+    tambah(daftar, utama)
+
+    isi penerima = dex_kelas(desk_penerima, DEX_RECEIVER,
+        DEX_PUBLIK, "PenerimaAksi.nus", [])
+    dex_muat_native(penerima)
+    dex_konstruktor(penerima, DEX_RECEIVER)
+    dex_penerus(penerima, "onReceive",
+        [DEX_CONTEXT, DEX_INTENT], "nativeAksiNotifikasi",
+        3, 3, 3, [0, 1, 2])
+    dex_native(penerima, "nativeAksiNotifikasi", "V",
+        [DEX_CONTEXT, DEX_INTENT])
+    tambah(daftar, penerima)
+
+    isi sentuh = dex_kelas(desk_sentuh, DEX_OBJECT,
+        DEX_PUBLIK, "PendengarSentuh.nus", [DEX_ON_TOUCH])
+    dex_muat_native(sentuh)
+    dex_konstruktor(sentuh, DEX_OBJECT)
+    // Register masuk (this, view, peristiwa) di v1..v3,
+    // v0 lokal hasil; memakai v0 sebagai penerima membuat
+    // verifier ART menolak kelas_dex pendengar.
+    dex_tambah_metode(sentuh, "onTouch", "Z",
+        [DEX_VIEW, DEX_MOTION], DEX_PUBLIK,
+        dex_kode(4, 3, 3, [
+            ["invoke-virtual",
+                [desk_sentuh, "nativeSentuh", "Z",
+                    [DEX_VIEW, DEX_MOTION]], [1, 2, 3]],
+            ["move-result", 0],
+            ["return", 0]
+        ]))
+    dex_native(sentuh, "nativeSentuh", "Z",
+        [DEX_VIEW, DEX_MOTION])
+    tambah(daftar, sentuh)
+
+    isi permukaan = dex_kelas(desk_permukaan, DEX_OBJECT,
+        DEX_PUBLIK, "PendengarPermukaan.nus", [DEX_HOLDER_CB])
+    dex_muat_native(permukaan)
+    dex_konstruktor(permukaan, DEX_OBJECT)
+    dex_penerus(permukaan, "surfaceCreated", [DEX_HOLDER],
+        "nativeDibuat", 2, 2, 2, [0, 1])
+    dex_penerus(permukaan, "surfaceChanged",
+        [DEX_HOLDER, "I", "I", "I"], "nativeBerubah",
+        5, 5, 5, [0, 1, 2, 3, 4])
+    dex_penerus(permukaan, "surfaceDestroyed", [DEX_HOLDER],
+        "nativeHancur", 2, 2, 2, [0, 1])
+    dex_native(permukaan, "nativeDibuat", "V", [DEX_HOLDER])
+    dex_native(permukaan, "nativeBerubah", "V",
+        [DEX_HOLDER, "I", "I", "I"])
+    dex_native(permukaan, "nativeHancur", "V", [DEX_HOLDER])
+    tambah(daftar, permukaan)
+
+    isi klik = dex_kelas(desk_klik, DEX_OBJECT, DEX_PUBLIK,
+        "PendengarKlik.nus", [DEX_ON_CLICK])
+    dex_muat_native(klik)
+    dex_konstruktor(klik, DEX_OBJECT)
+    dex_penerus(klik, "onClick", [DEX_VIEW], "nativeKlik",
+        2, 2, 2, [0, 1])
+    dex_native(klik, "nativeKlik", "V", [DEX_VIEW])
+    tambah(daftar, klik)
+
+    isi sinkron = dex_kelas(desk_sinkron, DEX_OBJECT,
+        DEX_PUBLIK, "PendengarSinkron.nus", [DEX_RUNNABLE])
+    dex_muat_native(sinkron)
+    dex_konstruktor(sinkron, DEX_OBJECT)
+    dex_penerus(sinkron, "run", [], "nativeSinkron",
+        1, 1, 1, [0])
+    dex_native(sinkron, "nativeSinkron", "V", [])
+    tambah(daftar, sinkron)
+
+    kembali daftar
+}

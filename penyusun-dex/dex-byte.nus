@@ -1,0 +1,195 @@
+// Penyusun DEX Bahasa Nusantara sendiri, tahap 3 runtime
+// toko. Bagian: byte, ULEB128, MUTF-8, dan urutan teks.
+// Teks di VM adalah byte UTF-8; string DEX disimpan MUTF-8
+// dengan panjang dalam unit UTF-16, dan kolam string DEX
+// terurut menurut unit UTF-16 (spesifikasi DEX).
+
+// Modulo selalu positif (modulo VM mengikuti tanda yang
+// dibagi), untuk unit dan nilai DEX bertanda.
+fungsi dex_mod_pos(nilai, pembagi) {
+    isi hasil = nilai % pembagi
+    jika hasil < 0 {
+        hasil = hasil + pembagi
+    }
+    kembali hasil
+}
+
+fungsi dex_uleb128(nilai) {
+    jika nilai < 0 {
+        lempar "uleb128 tidak boleh negatif"
+    }
+    isi bagian = []
+    isi sisa = nilai
+    selama benar {
+        isi b = sisa % 128
+        sisa = lantai(sisa / 128)
+        jika sisa > 0 {
+            tambah(bagian, byte_satu(b + 128))
+        } kalau tidak {
+            tambah(bagian, byte_satu(b))
+            kembali gabung_teks(bagian, "")
+        }
+    }
+}
+
+// Urai teks UTF-8 menjadi daftar titik kode Unicode.
+// Byte yang tidak sah diperlakukan sebagai titik kode
+// byte itu sendiri agar tidak pernah berhenti di tengah.
+fungsi dex_titik_kode(teks) {
+    isi hasil = []
+    isi n = panjang(teks)
+    isi i = 0
+    selama i < n {
+        isi b0 = byte_pada(teks, i)
+        jika b0 < 128 {
+            tambah(hasil, b0)
+            i = i + 1
+        } kalau tidak jika b0 >= 194 dan b0 < 224 dan
+                i + 1 < n {
+            tambah(hasil, (b0 - 192) * 64 +
+                (byte_pada(teks, i + 1) - 128))
+            i = i + 2
+        } kalau tidak jika b0 >= 224 dan b0 < 240 dan
+                i + 2 < n {
+            tambah(hasil, (b0 - 224) * 4096 +
+                (byte_pada(teks, i + 1) - 128) * 64 +
+                (byte_pada(teks, i + 2) - 128))
+            i = i + 3
+        } kalau tidak jika b0 >= 240 dan b0 < 248 dan
+                i + 3 < n {
+            tambah(hasil, (b0 - 240) * 262144 +
+                (byte_pada(teks, i + 1) - 128) * 4096 +
+                (byte_pada(teks, i + 2) - 128) * 64 +
+                (byte_pada(teks, i + 3) - 128))
+            i = i + 4
+        } kalau tidak {
+            tambah(hasil, b0)
+            i = i + 1
+        }
+    }
+    kembali hasil
+}
+
+// Daftar unit UTF-16 dari teks, untuk panjang string DEX
+// dan urutan kolam string.
+fungsi dex_unit_utf16(teks) {
+    isi hasil = []
+    untuk kode dalam dex_titik_kode(teks) {
+        jika kode < 65536 {
+            tambah(hasil, kode)
+        } kalau tidak {
+            isi sisa = kode - 65536
+            tambah(hasil, 55296 + lantai(sisa / 1024))
+            tambah(hasil, 56320 + sisa % 1024)
+        }
+    }
+    kembali hasil
+}
+
+fungsi dex_panjang_utf16(teks) {
+    kembali panjang(dex_unit_utf16(teks))
+}
+
+// Satu unit UTF-16 sebagai MUTF-8 (NUL menjadi C0 80).
+fungsi dex_mutf8_unit(unit) {
+    jika unit == 0 {
+        kembali byte_satu(192) + byte_satu(128)
+    }
+    jika unit < 128 {
+        kembali byte_satu(unit)
+    }
+    jika unit < 2048 {
+        kembali byte_satu(192 + lantai(unit / 64)) +
+            byte_satu(128 + unit % 64)
+    }
+    kembali byte_satu(224 + lantai(unit / 4096)) +
+        byte_satu(128 + lantai(unit / 64) % 64) +
+        byte_satu(128 + unit % 64)
+}
+
+fungsi dex_mutf8(teks) {
+    isi bagian = []
+    untuk unit dalam dex_unit_utf16(teks) {
+        tambah(bagian, dex_mutf8_unit(unit))
+    }
+    kembali gabung_teks(bagian, "")
+}
+
+// Banding dua teks menurut unit UTF-16: -1, 0, atau 1.
+fungsi dex_banding_teks(a, b) {
+    isi unit_a = dex_unit_utf16(a)
+    isi unit_b = dex_unit_utf16(b)
+    isi n = min(panjang(unit_a), panjang(unit_b))
+    isi i = 0
+    selama i < n {
+        jika unit_a[i] < unit_b[i] {
+            kembali -1
+        }
+        jika unit_a[i] > unit_b[i] {
+            kembali 1
+        }
+        i = i + 1
+    }
+    jika panjang(unit_a) < panjang(unit_b) {
+        kembali -1
+    }
+    jika panjang(unit_a) > panjang(unit_b) {
+        kembali 1
+    }
+    kembali 0
+}
+
+// Urut daftar dengan fungsi banding (a, b) -> negatif bila
+// a sebelum b. Gabung-urut agar tetap cepat untuk kolam
+// string yang besar pada tahap berikutnya.
+fungsi dex_urut(daftar, banding) {
+    isi n = panjang(daftar)
+    jika n <= 1 {
+        kembali salin_daftar(daftar)
+    }
+    isi tengah = lantai(n / 2)
+    isi kiri_mentah = []
+    isi kanan_mentah = []
+    isi i = 0
+    selama i < tengah {
+        tambah(kiri_mentah, daftar[i])
+        i = i + 1
+    }
+    selama i < n {
+        tambah(kanan_mentah, daftar[i])
+        i = i + 1
+    }
+    isi kiri = dex_urut(kiri_mentah, banding)
+    isi kanan = dex_urut(kanan_mentah, banding)
+    isi hasil = []
+    isi a = 0
+    isi b = 0
+    selama a < panjang(kiri) dan b < panjang(kanan) {
+        jika banding(kiri[a], kanan[b]) <= 0 {
+            tambah(hasil, kiri[a])
+            a = a + 1
+        } kalau tidak {
+            tambah(hasil, kanan[b])
+            b = b + 1
+        }
+    }
+    selama a < panjang(kiri) {
+        tambah(hasil, kiri[a])
+        a = a + 1
+    }
+    selama b < panjang(kanan) {
+        tambah(hasil, kanan[b])
+        b = b + 1
+    }
+    kembali hasil
+}
+
+// Kunci teks untuk kamus dari daftar teks, aman dari
+// pemisah yang muncul di dalam isinya.
+fungsi dex_kunci_daftar(daftar) {
+    isi bagian = []
+    untuk butir dalam daftar {
+        tambah(bagian, teks(panjang(butir)) + ":" + butir)
+    }
+    kembali gabung_teks(bagian, "|")
+}

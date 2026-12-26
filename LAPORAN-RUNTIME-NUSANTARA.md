@@ -127,14 +127,56 @@ baru dan belum diklaim selesai.
 
 ## Tahap 3 — Jalan di APK tanpa runtime C
 
-Penyusun Nusantara ke DEX ditulis Nusantara sendiri
-(menggantikan pembuat DEX Python), lalu program toko,
-VM Nusantara, dan mesin tuan rumah dikompilasi ke DEX
-dengan jembatan mentah Android di atas diisi panggilan
-sistem sungguhan dan utas latar unduhan/periksa memanggil
-langkah mesin yang sama. APK uji baru tanpa pustaka asli
-C, izin 7 seperlunya, struktur standar rapi Play Protect,
-tanda tangan kunci PLA resmi, satu artefak menu 7,
-bytecode dan tampilan toko tidak berubah. Dibuktikan di
-harness komputer dulu, lalu Bos menguji di HP. PLA Store
-resmi tidak diganti sebelum Bos menyatakan beres.
+Bagian pertama terbukti 26 Des 2026: penyusun Nusantara
+ke DEX ditulis Nusantara sendiri, folder `penyusun-dex/`,
+8 berkas pendek, 1.780 baris: byte/ULEB128/MUTF-8 dan
+urutan UTF-16, SHA-1 dan Adler32 sendiri, pengkodean
+instruksi dasar dan lanjutan, pengumpulan tabel DEX
+terurut spesifikasi, bangun berkas DEX lengkap, kelas
+khusus toko, pintu masuk. Menggantikan pembuat DEX
+Python (`buat_dex.py`) untuk mode toko.
+
+Bukti `uji-dex/bangun-uji-dex.py`:
+
+- Penyusun-dex dikompilasi penyusun Nusantara identik
+  byte demi byte dengan benih Python (66.046 byte).
+- DEX mode toko untuk `id.pla.ujitoko` identik byte demi
+  byte dengan `buat_dex.py --toko` dan dengan
+  classes.dex terpasang di APK uji-v0.6: 3.432 byte,
+  65 teks, 26 jenis, 11 proto, 45 metode, 6 kelas
+  (MainActivity, PenerimaAksi, PendengarSentuh,
+  PendengarPermukaan, PendengarKlik, PendengarSinkron).
+  Paket lain (`id.pla.contoh`) juga identik.
+- Kepala DEX diperiksa parser sendiri: magic, SHA-1,
+  Adler32, kolam string terurut, tanpa kata terlarang
+  kamera/mikrofon/sensor/Bluetooth/equalizer dan
+  sejenisnya. Alat SDK Android tidak ada di komputer,
+  jadi pemeriksaan ini parser sendiri, bukan dexdump.
+- Encoding instruksi lanjutan untuk tahap berikutnya
+  (pindah, konstanta 16/32/64 bit, kelas/objek/larik,
+  field instans/statis, aritmetika int/long/float/
+  double, literal 8/16 bit, invoke rentang, cabang dan
+  goto label, throw, monitor): 77 unit sesuai hitungan
+  terpisah di harness.
+- Mode tidak dikenal ditolak jelas, bukan DEX setengah.
+
+Belum selesai, jujur: belum ada APK baru dan APK di menu
+7 tetap uji-v0.6 yang sama; PLA Store resmi dan katalog
+tidak diubah. Sisa tahap 3 berikutnya, satu-satu
+terbukti sebelum diterbitkan ke menu 7:
+
+1. Program toko, VM Nusantara tahap 1, dan mesin tuan
+   rumah tahap 2 dikompilasi ke DEX dengan penyusun-dex
+   ini, bytecode dan tampilan toko tidak berubah.
+2. Jembatan mentah tahap 2 diisi panggilan Android
+   sungguhan seminimal mungkin (layar dan label
+   TalkBack, jaringan, pemasangan, notifikasi, folder,
+   versi terpasang), utas latar unduhan/periksa
+   memanggil langkah mesin yang sama.
+3. Pengemas menerima APK tanpa pustaka asli C dan
+   manifest disesuaikan, izin tetap 7 seperlunya,
+   struktur standar rapi Play Protect, tanda tangan
+   kunci PLA resmi, satu artefak menu 7 sebagai versi
+   uji berikutnya. Dibuktikan di harness komputer dulu,
+   lalu Bos menguji di HP. PLA Store resmi tidak diganti
+   sebelum Bos menyatakan beres.

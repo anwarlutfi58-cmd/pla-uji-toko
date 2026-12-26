@@ -1,0 +1,299 @@
+// Penyusun DEX Bahasa Nusantara sendiri.
+// Bagian: instruksi DEX lanjutan untuk tahap berikutnya
+// (runtime dan mesin dikompilasi ke DEX): pindah, konstanta,
+// cabang, field statis/instans, larik, objek, aritmetika,
+// dan invoke rentang. Format mengikuti spesifikasi DEX;
+// encoding tiap format dibuktikan di uji-dex/ terhadap
+// hitungan unit 16 bit yang ditulis terpisah di harness.
+//
+// Bentuk operand menurut format:
+//   12x [nama, a, b]            11x [nama, a]
+//   21s/21h [nama, a, nilai]    31i [nama, a, nilai32]
+//   51l [nama, a, rendah, tinggi]
+//   21c jenis [nama, a, deskriptor]
+//   21c field [nama, a, ref_field]
+//   22c jenis [nama, a, b, deskriptor]
+//   23x [nama, a, b, c]         22t [nama, a, b, label]
+//   21t [nama, a, label]        10t/20t/30t [nama, label]
+//   35c larik [nama, deskriptor, [reg, ...]]
+//   3rc [nama, ref_metode, reg_awal, jumlah]
+//   3rc larik [nama, deskriptor, reg_awal, jumlah]
+//   22s [nama, a, b, nilai]     22b [nama, a, b, nilai]
+
+isi DEX_FORMAT_LANJUT = {
+    "move": [1, "12x"], "move-wide": [4, "12x"],
+    "move-object": [7, "12x"],
+    "move-result-wide": [11, "11x"],
+    "move-exception": [13, "11x"],
+    "return-wide": [16, "11x"],
+    "const/16": [19, "21s"], "const": [20, "31i"],
+    "const/high16": [21, "21h"],
+    "const-wide/16": [22, "21s"],
+    "const-wide/32": [23, "31i"],
+    "const-wide": [24, "51l"],
+    "const-wide/high16": [25, "21h"],
+    "const-class": [28, "21c-jenis"],
+    "monitor-enter": [29, "11x"],
+    "monitor-exit": [30, "11x"],
+    "check-cast": [31, "21c-jenis"],
+    "instance-of": [32, "22c-jenis"],
+    "array-length": [33, "12x"],
+    "new-instance": [34, "21c-jenis"],
+    "new-array": [35, "22c-jenis"],
+    "filled-new-array": [36, "35c-larik"],
+    "filled-new-array/range": [37, "3rc-larik"],
+    "throw": [39, "11x"],
+    "goto": [40, "10t"], "goto/16": [41, "20t"],
+    "goto/32": [42, "30t"],
+    "cmpl-float": [45, "23x"], "cmpg-float": [46, "23x"],
+    "cmpl-double": [47, "23x"], "cmpg-double": [48, "23x"],
+    "cmp-long": [49, "23x"],
+    "if-eq": [50, "22t"], "if-ne": [51, "22t"],
+    "if-lt": [52, "22t"], "if-ge": [53, "22t"],
+    "if-gt": [54, "22t"], "if-le": [55, "22t"],
+    "if-ltz": [58, "21t"], "if-gez": [59, "21t"],
+    "if-gtz": [60, "21t"], "if-lez": [61, "21t"],
+    "aget": [68, "23x"], "aget-wide": [69, "23x"],
+    "aget-object": [70, "23x"], "aget-boolean": [71, "23x"],
+    "aget-byte": [72, "23x"], "aget-char": [73, "23x"],
+    "aget-short": [74, "23x"],
+    "aput": [75, "23x"], "aput-wide": [76, "23x"],
+    "aput-object": [77, "23x"], "aput-boolean": [78, "23x"],
+    "aput-byte": [79, "23x"], "aput-char": [80, "23x"],
+    "aput-short": [81, "23x"],
+    "iget-wide": [83, "22c-field"],
+    "iget-object": [84, "22c-field"],
+    "iget-boolean": [85, "22c-field"],
+    "iget-byte": [86, "22c-field"],
+    "iget-char": [87, "22c-field"],
+    "iget-short": [88, "22c-field"],
+    "iput-wide": [90, "22c-field"],
+    "iput-object": [91, "22c-field"],
+    "iput-boolean": [92, "22c-field"],
+    "iput-byte": [93, "22c-field"],
+    "iput-char": [94, "22c-field"],
+    "iput-short": [95, "22c-field"],
+    "sget": [96, "21c-field"], "sget-wide": [97, "21c-field"],
+    "sget-object": [98, "21c-field"],
+    "sget-boolean": [99, "21c-field"],
+    "sget-byte": [100, "21c-field"],
+    "sget-char": [101, "21c-field"],
+    "sget-short": [102, "21c-field"],
+    "sput": [103, "21c-field"],
+    "sput-wide": [104, "21c-field"],
+    "sput-object": [105, "21c-field"],
+    "sput-boolean": [106, "21c-field"],
+    "sput-byte": [107, "21c-field"],
+    "sput-char": [108, "21c-field"],
+    "sput-short": [109, "21c-field"],
+    "invoke-virtual/range": [116, "3rc"],
+    "invoke-super/range": [117, "3rc"],
+    "invoke-direct/range": [118, "3rc"],
+    "invoke-static/range": [119, "3rc"],
+    "invoke-interface/range": [120, "3rc"],
+    "neg-int": [123, "12x"], "not-int": [124, "12x"],
+    "neg-long": [125, "12x"], "not-long": [126, "12x"],
+    "neg-float": [127, "12x"], "neg-double": [128, "12x"],
+    "int-to-long": [129, "12x"], "int-to-float": [130, "12x"],
+    "int-to-double": [131, "12x"],
+    "long-to-int": [132, "12x"], "long-to-float": [133, "12x"],
+    "long-to-double": [134, "12x"],
+    "float-to-int": [135, "12x"],
+    "float-to-long": [136, "12x"],
+    "float-to-double": [137, "12x"],
+    "double-to-int": [138, "12x"],
+    "double-to-long": [139, "12x"],
+    "double-to-float": [140, "12x"],
+    "int-to-byte": [141, "12x"], "int-to-char": [142, "12x"],
+    "int-to-short": [143, "12x"],
+    "add-int": [144, "23x"], "sub-int": [145, "23x"],
+    "mul-int": [146, "23x"], "div-int": [147, "23x"],
+    "rem-int": [148, "23x"], "and-int": [149, "23x"],
+    "or-int": [150, "23x"], "xor-int": [151, "23x"],
+    "shl-int": [152, "23x"], "shr-int": [153, "23x"],
+    "ushr-int": [154, "23x"],
+    "add-long": [155, "23x"], "sub-long": [156, "23x"],
+    "mul-long": [157, "23x"], "div-long": [158, "23x"],
+    "rem-long": [159, "23x"], "and-long": [160, "23x"],
+    "or-long": [161, "23x"], "xor-long": [162, "23x"],
+    "shl-long": [163, "23x"], "shr-long": [164, "23x"],
+    "ushr-long": [165, "23x"],
+    "add-float": [166, "23x"], "sub-float": [167, "23x"],
+    "mul-float": [168, "23x"], "div-float": [169, "23x"],
+    "rem-float": [170, "23x"],
+    "add-double": [171, "23x"], "sub-double": [172, "23x"],
+    "mul-double": [173, "23x"], "div-double": [174, "23x"],
+    "rem-double": [175, "23x"],
+    "add-int/lit16": [208, "22s"],
+    "rsub-int": [209, "22s"], "mul-int/lit16": [210, "22s"],
+    "div-int/lit16": [211, "22s"],
+    "rem-int/lit16": [212, "22s"],
+    "and-int/lit16": [213, "22s"],
+    "or-int/lit16": [214, "22s"],
+    "xor-int/lit16": [215, "22s"],
+    "add-int/lit8": [216, "22b"],
+    "rsub-int/lit8": [217, "22b"],
+    "mul-int/lit8": [218, "22b"],
+    "div-int/lit8": [219, "22b"],
+    "rem-int/lit8": [220, "22b"],
+    "and-int/lit8": [221, "22b"],
+    "or-int/lit8": [222, "22b"],
+    "xor-int/lit8": [223, "22b"],
+    "shl-int/lit8": [224, "22b"],
+    "shr-int/lit8": [225, "22b"],
+    "ushr-int/lit8": [226, "22b"]
+}
+
+fungsi dex_ukuran_lanjut(nama) {
+    jika bukan ada(DEX_FORMAT_LANJUT, nama) {
+        kembali 0
+    }
+    isi format = DEX_FORMAT_LANJUT[nama][1]
+    jika format == "12x" atau format == "11x" atau
+            format == "10t" {
+        kembali 1
+    }
+    jika format == "31i" atau format == "30t" atau
+            mulai_dengan(format, "35c") atau
+            mulai_dengan(format, "3rc") {
+        kembali 3
+    }
+    jika format == "51l" {
+        kembali 5
+    }
+    kembali 2
+}
+
+fungsi dex_geser_label(posisi_label, label, letak) {
+    jika bukan ada(posisi_label, label) {
+        lempar "label tidak dikenal: " + label
+    }
+    kembali posisi_label[label] - letak
+}
+
+// Kodekan satu instruksi lanjutan menjadi daftar unit,
+// atau kosong bila nama bukan instruksi lanjutan.
+fungsi dex_kodekan_lanjut(ins, tabel, posisi_label, letak) {
+    isi nama = ins[0]
+    jika bukan ada(DEX_FORMAT_LANJUT, nama) {
+        kembali kosong
+    }
+    isi op = DEX_FORMAT_LANJUT[nama][0]
+    isi format = DEX_FORMAT_LANJUT[nama][1]
+    jika format == "12x" {
+        kembali [op + ins[1] * 256 + ins[2] * 4096]
+    }
+    jika format == "11x" {
+        kembali [op + ins[1] * 256]
+    }
+    jika format == "21s" atau format == "21h" {
+        kembali [op + ins[1] * 256, dex_mod_pos(ins[2], 65536)]
+    }
+    jika format == "31i" {
+        isi nilai = dex_mod_pos(ins[2], 4294967296)
+        kembali [op + ins[1] * 256, dex_mod_pos(nilai, 65536),
+            lantai(nilai / 65536)]
+    }
+    jika format == "51l" {
+        isi rendah = dex_mod_pos(ins[2], 4294967296)
+        isi tinggi = dex_mod_pos(ins[3], 4294967296)
+        kembali [op + ins[1] * 256, dex_mod_pos(rendah, 65536),
+            lantai(rendah / 65536), dex_mod_pos(tinggi, 65536),
+            lantai(tinggi / 65536)]
+    }
+    jika format == "21c-jenis" {
+        kembali [op + ins[1] * 256,
+            tabel["idx_jenis"][ins[2]]]
+    }
+    jika format == "21c-field" {
+        isi ref = ins[2]
+        kembali [op + ins[1] * 256,
+            tabel["idx_field"][dex_kunci_field(ref[0],
+                ref[1], ref[2])]]
+    }
+    jika format == "22c-jenis" {
+        kembali [op + ins[1] * 256 + ins[2] * 4096,
+            tabel["idx_jenis"][ins[3]]]
+    }
+    jika format == "22c-field" {
+        isi ref = ins[3]
+        kembali [op + ins[1] * 256 + ins[2] * 4096,
+            tabel["idx_field"][dex_kunci_field(ref[0],
+                ref[1], ref[2])]]
+    }
+    jika format == "23x" {
+        kembali [op + ins[1] * 256, ins[2] + ins[3] * 256]
+    }
+    jika format == "22t" {
+        isi geser = dex_geser_label(posisi_label, ins[3],
+            letak)
+        jika geser < -32768 atau geser > 32767 {
+            lempar "cabang if terlalu jauh"
+        }
+        kembali [op + ins[1] * 256 + ins[2] * 4096,
+            dex_mod_pos(geser, 65536)]
+    }
+    jika format == "21t" {
+        isi geser = dex_geser_label(posisi_label, ins[2],
+            letak)
+        jika geser < -32768 atau geser > 32767 {
+            lempar "cabang if terlalu jauh"
+        }
+        kembali [op + ins[1] * 256, dex_mod_pos(geser, 65536)]
+    }
+    jika format == "10t" {
+        isi geser = dex_geser_label(posisi_label, ins[1],
+            letak)
+        jika geser < -128 atau geser > 127 {
+            lempar "goto terlalu jauh untuk 10t"
+        }
+        kembali [op + (dex_mod_pos(geser, 256)) * 256]
+    }
+    jika format == "20t" {
+        isi geser = dex_geser_label(posisi_label, ins[1],
+            letak)
+        jika geser < -32768 atau geser > 32767 {
+            lempar "goto/16 terlalu jauh"
+        }
+        kembali [op, dex_mod_pos(geser, 65536)]
+    }
+    jika format == "30t" {
+        isi geser = dex_geser_label(posisi_label, ins[1],
+            letak)
+        isi nilai = dex_mod_pos(geser, 4294967296)
+        kembali [op, dex_mod_pos(nilai, 65536), lantai(nilai / 65536)]
+    }
+    jika format == "35c-larik" {
+        isi regs = ins[2]
+        jika panjang(regs) > 5 {
+            lempar "filled-new-array maksimal 5 register"
+        }
+        isi penuh = salin_daftar(regs)
+        selama panjang(penuh) < 5 {
+            tambah(penuh, 0)
+        }
+        kembali [op + penuh[4] * 256 + panjang(regs) * 4096,
+            tabel["idx_jenis"][ins[1]],
+            penuh[0] + penuh[1] * 16 + penuh[2] * 256 +
+                penuh[3] * 4096]
+    }
+    jika format == "3rc" {
+        isi ref = ins[1]
+        kembali [op + ins[3] * 256,
+            tabel["idx_metode"][dex_kunci_metode(ref[0],
+                ref[1], ref[2], ref[3])], ins[2]]
+    }
+    jika format == "3rc-larik" {
+        kembali [op + ins[3] * 256,
+            tabel["idx_jenis"][ins[1]], ins[2]]
+    }
+    jika format == "22s" {
+        kembali [op + ins[1] * 256 + ins[2] * 4096,
+            dex_mod_pos(ins[3], 65536)]
+    }
+    jika format == "22b" {
+        kembali [op + ins[1] * 256,
+            ins[2] + (dex_mod_pos(ins[3], 256)) * 256]
+    }
+    lempar "format DEX belum ditangani: " + format
+}

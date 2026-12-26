@@ -1,0 +1,292 @@
+// Penyusun DEX Bahasa Nusantara sendiri.
+// Bagian: model kelas_dex/metode/field dan pengumpulan tabel
+// DEX (string, jenis, proto, field, metode) terurut
+// menurut spesifikasi DEX.
+
+isi DEX_PUBLIK = 1
+isi DEX_PRIVAT = 2
+isi DEX_TERLINDUNG = 4
+isi DEX_STATIS = 8
+isi DEX_FINAL = 16
+isi DEX_NATIVE = 256
+isi DEX_ABSTRAK = 1024
+isi DEX_KONSTRUKTOR = 65536
+
+fungsi dex_kelas(deskriptor, induk, akses, sumber,
+        antarmuka) {
+    kembali {"deskriptor": deskriptor, "induk": induk,
+        "akses": akses, "sumber": sumber,
+        "antarmuka": antarmuka, "metode": [], "field": []}
+}
+
+fungsi dex_tambah_metode(kelas_dex, nama, jenis_kembali, parameter,
+        akses, kode) {
+    isi metode = {"nama": nama, "kembali": jenis_kembali,
+        "parameter": parameter, "akses": akses,
+        "kode": kode}
+    tambah(kelas_dex["metode"], metode)
+    kembali metode
+}
+
+fungsi dex_tambah_field(kelas_dex, nama, jenis, akses) {
+    isi field = {"nama": nama, "jenis": jenis,
+        "akses": akses}
+    tambah(kelas_dex["field"], field)
+    kembali field
+}
+
+fungsi dex_kode(register, masuk, keluar, instruksi) {
+    kembali {"register": register, "masuk": masuk,
+        "keluar": keluar, "instruksi": instruksi}
+}
+
+fungsi dex_metode_langsung(metode) {
+    isi akses = metode["akses"]
+    kembali lantai(akses / DEX_STATIS) % 2 == 1 atau
+        lantai(akses / DEX_PRIVAT) % 2 == 1 atau
+        lantai(akses / DEX_KONSTRUKTOR) % 2 == 1
+}
+
+fungsi dex_field_statis(field) {
+    kembali lantai(field["akses"] / DEX_STATIS) % 2 == 1
+}
+
+fungsi dex_shorty(jenis_kembali, parameter) {
+    isi hasil = dex_shorty_satu(jenis_kembali)
+    untuk p dalam parameter {
+        hasil = hasil + dex_shorty_satu(p)
+    }
+    kembali hasil
+}
+
+fungsi dex_shorty_satu(deskriptor) {
+    isi huruf = potong_teks(deskriptor, 0, 1)
+    jika mengandung("VZBCSIJFD", huruf) {
+        kembali huruf
+    }
+    kembali "L"
+}
+
+fungsi dex_kunci_proto(jenis_kembali, parameter) {
+    kembali dex_kunci_daftar(
+        gabung_daftar([jenis_kembali], parameter))
+}
+
+fungsi dex_kunci_metode(kelas_dex, nama, jenis_kembali, parameter) {
+    kembali dex_kunci_daftar(
+        gabung_daftar([kelas_dex, nama, jenis_kembali], parameter))
+}
+
+fungsi dex_kunci_field(kelas_dex, nama, jenis) {
+    kembali dex_kunci_daftar([kelas_dex, nama, jenis])
+}
+
+fungsi gabung_daftar(a, b) {
+    isi hasil = salin_daftar(a)
+    untuk butir dalam b {
+        tambah(hasil, butir)
+    }
+    kembali hasil
+}
+
+// Kumpulkan dan urutkan semua tabel. Hasil kamus berisi
+// daftar terurut dan peta indeksnya; proto/field/metode
+// disimpan sebagai daftar [jenis_kembali, parameter] /
+// [kelas_dex, nama, jenis] / [kelas_dex, nama, jenis_kembali, parameter].
+fungsi dex_kumpulkan(daftar_kelas) {
+    isi set_teks = {}
+    isi set_jenis = {}
+    isi peta_proto = {}
+    isi peta_field = {}
+    isi peta_metode = {}
+
+    fungsi catat_jenis(deskriptor) {
+        set_jenis[deskriptor] = benar
+        set_teks[deskriptor] = benar
+    }
+    fungsi catat_proto(jenis_kembali, parameter) {
+        peta_proto[dex_kunci_proto(jenis_kembali, parameter)] =
+            [jenis_kembali, parameter]
+        catat_jenis(jenis_kembali)
+        untuk p dalam parameter {
+            catat_jenis(p)
+        }
+        set_teks[dex_shorty(jenis_kembali, parameter)] = benar
+    }
+    fungsi catat_metode(kelas_dex, nama, jenis_kembali, parameter) {
+        peta_metode[dex_kunci_metode(kelas_dex, nama, jenis_kembali,
+            parameter)] = [kelas_dex, nama, jenis_kembali, parameter]
+        catat_jenis(kelas_dex)
+        set_teks[nama] = benar
+        catat_proto(jenis_kembali, parameter)
+    }
+    fungsi catat_field(kelas_dex, nama, jenis) {
+        peta_field[dex_kunci_field(kelas_dex, nama, jenis)] =
+            [kelas_dex, nama, jenis]
+        catat_jenis(kelas_dex)
+        catat_jenis(jenis)
+        set_teks[nama] = benar
+    }
+
+    untuk kelas_dex dalam daftar_kelas {
+        catat_jenis(kelas_dex["deskriptor"])
+        jika kelas_dex["induk"] != "" {
+            catat_jenis(kelas_dex["induk"])
+        }
+        untuk antarmuka dalam kelas_dex["antarmuka"] {
+            catat_jenis(antarmuka)
+        }
+        jika kelas_dex["sumber"] != "" {
+            set_teks[kelas_dex["sumber"]] = benar
+        }
+        untuk field dalam kelas_dex["field"] {
+            catat_field(kelas_dex["deskriptor"], field["nama"],
+                field["jenis"])
+        }
+        untuk metode dalam kelas_dex["metode"] {
+            catat_metode(kelas_dex["deskriptor"], metode["nama"],
+                metode["kembali"], metode["parameter"])
+            jika metode["kode"] != kosong {
+                untuk ins dalam metode["kode"]["instruksi"] {
+                    jika mulai_dengan(ins[0], "invoke-") {
+                        isi ref = ins[1]
+                        catat_metode(ref[0], ref[1], ref[2],
+                            ref[3])
+                    }
+                    jika ins[0] == "const-string" {
+                        set_teks[ins[2]] = benar
+                    }
+                    jika ins[0] == "iget" atau
+                            ins[0] == "iput" {
+                        isi ref = ins[3]
+                        catat_field(ref[0], ref[1], ref[2])
+                    }
+                    jika ada(DEX_FORMAT_LANJUT, ins[0]) {
+                        isi format = DEX_FORMAT_LANJUT[ins[0]][1]
+                        jika format == "21c-jenis" {
+                            catat_jenis(ins[2])
+                        }
+                        jika format == "22c-jenis" {
+                            catat_jenis(ins[3])
+                        }
+                        jika format == "21c-field" {
+                            isi ref = ins[2]
+                            catat_field(ref[0], ref[1], ref[2])
+                        }
+                        jika format == "22c-field" {
+                            isi ref = ins[3]
+                            catat_field(ref[0], ref[1], ref[2])
+                        }
+                        jika format == "35c-larik" atau
+                                format == "3rc-larik" {
+                            catat_jenis(ins[1])
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    isi daftar_teks = dex_urut(kunci(set_teks),
+        fungsi(a, b) { kembali dex_banding_teks(a, b) })
+    isi idx_teks = {}
+    isi i = 0
+    selama i < panjang(daftar_teks) {
+        idx_teks[daftar_teks[i]] = i
+        i = i + 1
+    }
+    isi daftar_jenis = dex_urut(kunci(set_jenis),
+        fungsi(a, b) {
+            kembali idx_teks[a] - idx_teks[b]
+        })
+    isi idx_jenis = {}
+    i = 0
+    selama i < panjang(daftar_jenis) {
+        idx_jenis[daftar_jenis[i]] = i
+        i = i + 1
+    }
+    isi daftar_proto = dex_urut(dex_nilai_kamus(peta_proto),
+        fungsi(a, b) {
+            isi selisih = idx_jenis[a[0]] - idx_jenis[b[0]]
+            jika selisih != 0 {
+                kembali selisih
+            }
+            isi n = min(panjang(a[1]), panjang(b[1]))
+            isi j = 0
+            selama j < n {
+                selisih = idx_jenis[a[1][j]] -
+                    idx_jenis[b[1][j]]
+                jika selisih != 0 {
+                    kembali selisih
+                }
+                j = j + 1
+            }
+            kembali panjang(a[1]) - panjang(b[1])
+        })
+    isi idx_proto = {}
+    i = 0
+    selama i < panjang(daftar_proto) {
+        idx_proto[dex_kunci_proto(daftar_proto[i][0],
+            daftar_proto[i][1])] = i
+        i = i + 1
+    }
+    isi daftar_field = dex_urut(dex_nilai_kamus(peta_field),
+        fungsi(a, b) {
+            isi selisih = idx_jenis[a[0]] - idx_jenis[b[0]]
+            jika selisih != 0 {
+                kembali selisih
+            }
+            selisih = idx_teks[a[1]] - idx_teks[b[1]]
+            jika selisih != 0 {
+                kembali selisih
+            }
+            kembali idx_jenis[a[2]] - idx_jenis[b[2]]
+        })
+    isi idx_field = {}
+    i = 0
+    selama i < panjang(daftar_field) {
+        idx_field[dex_kunci_field(daftar_field[i][0],
+            daftar_field[i][1], daftar_field[i][2])] = i
+        i = i + 1
+    }
+    isi daftar_metode = dex_urut(dex_nilai_kamus(peta_metode),
+        fungsi(a, b) {
+            isi selisih = idx_jenis[a[0]] - idx_jenis[b[0]]
+            jika selisih != 0 {
+                kembali selisih
+            }
+            selisih = idx_teks[a[1]] - idx_teks[b[1]]
+            jika selisih != 0 {
+                kembali selisih
+            }
+            kembali idx_proto[dex_kunci_proto(a[2], a[3])] -
+                idx_proto[dex_kunci_proto(b[2], b[3])]
+        })
+    isi idx_metode = {}
+    i = 0
+    selama i < panjang(daftar_metode) {
+        idx_metode[dex_kunci_metode(daftar_metode[i][0],
+            daftar_metode[i][1], daftar_metode[i][2],
+            daftar_metode[i][3])] = i
+        i = i + 1
+    }
+    isi kelas_terurut = dex_urut(daftar_kelas,
+        fungsi(a, b) {
+            kembali idx_jenis[a["deskriptor"]] -
+                idx_jenis[b["deskriptor"]]
+        })
+    kembali {"teks": daftar_teks, "idx_teks": idx_teks,
+        "jenis": daftar_jenis, "idx_jenis": idx_jenis,
+        "proto": daftar_proto, "idx_proto": idx_proto,
+        "field": daftar_field, "idx_field": idx_field,
+        "metode": daftar_metode, "idx_metode": idx_metode,
+        "kelas": kelas_terurut}
+}
+
+fungsi dex_nilai_kamus(peta) {
+    isi hasil = []
+    untuk nama_kunci dalam peta {
+        tambah(hasil, peta[nama_kunci])
+    }
+    kembali hasil
+}

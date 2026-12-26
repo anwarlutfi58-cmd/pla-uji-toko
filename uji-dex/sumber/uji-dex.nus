@@ -1,0 +1,86 @@
+// Uji encoding instruksi DEX lanjutan: satu kelas dengan
+// metode berisi instruksi tiap format, DEX ditulis ke
+// dex-uji-keluar.dex dan unit kodenya dicetak untuk
+// dibandingkan harness dengan hitungan terpisah.
+
+masukkan "../../penyusun/teks-bantu.nus"
+masukkan "../../pengemas/byte.nus"
+masukkan "../../penyusun-dex/dex-byte.nus"
+masukkan "../../penyusun-dex/dex-hash.nus"
+masukkan "../../penyusun-dex/dex-kode.nus"
+masukkan "../../penyusun-dex/dex-kode-lanjut.nus"
+masukkan "../../penyusun-dex/dex-tabel.nus"
+masukkan "../../penyusun-dex/dex-bangun.nus"
+masukkan "../../penyusun-dex/dex-toko.nus"
+
+fungsi utama() {
+    siapkan_peta_byte()
+    isi kelas_dex = dex_kelas("Luji/Uji;", DEX_OBJECT,
+        DEX_PUBLIK, "Uji.nus", [])
+    dex_tambah_field(kelas_dex, "nilai", "I",
+        DEX_PUBLIK + DEX_STATIS)
+    dex_tambah_field(kelas_dex, "nama", DEX_STRING,
+        DEX_PUBLIK)
+    isi instruksi = [
+        ["move", 1, 2],
+        ["move-object", 3, 4],
+        ["const/16", 5, -1234],
+        ["const", 6, 305419896],
+        ["const-wide/32", 7, -2],
+        ["const-wide", 8, 305419896, 2271560481],
+        ["const-class", 1, "Ljava/lang/String;"],
+        ["check-cast", 1, "Ljava/lang/String;"],
+        ["instance-of", 2, 1, "Ljava/lang/String;"],
+        ["array-length", 2, 3],
+        ["new-instance", 1, "Ljava/lang/String;"],
+        ["new-array", 3, 2, "[I"],
+        ["filled-new-array", "[I", [1, 2, 3]],
+        ["filled-new-array/range", "[I", 4, 3],
+        ["aget-object", 1, 3, 2],
+        ["aput-object", 1, 3, 2],
+        ["iget-object", 1, 0, ["Luji/Uji;", "nama",
+            "Ljava/lang/String;"]],
+        ["iput", 2, 0, ["Luji/Uji;", "nilai", "I"]],
+        ["sget", 2, ["Luji/Uji;", "nilai", "I"]],
+        ["sput-object", 1, ["Luji/Uji;", "nama",
+            "Ljava/lang/String;"]],
+        ["add-int", 1, 2, 3],
+        ["mul-long", 4, 5, 6],
+        ["add-double", 7, 8, 9],
+        ["cmp-long", 1, 4, 6],
+        ["int-to-long", 4, 1],
+        ["long-to-int", 1, 4],
+        ["add-int/lit16", 1, 2, -100],
+        ["add-int/lit8", 1, 2, -5],
+        ["shl-int/lit8", 1, 2, 3],
+        ["invoke-static/range",
+            ["Ljava/lang/Math;", "max", "I", ["I", "I"]],
+            10, 2],
+        ["throw", 1],
+        ["monitor-enter", 1],
+        ["monitor-exit", 1],
+        ["if-eq", 1, 2, "akhir"],
+        ["if-ltz", 1, "akhir"],
+        ["goto", "akhir"],
+        ["goto/16", "akhir"],
+        ["goto/32", "akhir"],
+        ["label", "akhir"],
+        ["return-void"]
+    ]
+    dex_tambah_metode(kelas_dex, "uji", "V", [],
+        DEX_PUBLIK + DEX_STATIS,
+        dex_kode(16, 0, 3, instruksi))
+    isi daftar = [kelas_dex]
+    isi tabel = dex_kumpulkan(daftar)
+    isi unit = dex_kodekan_instruksi(
+        kelas_dex["metode"][0]["kode"], tabel)
+    isi bagian = []
+    untuk nilai dalam unit {
+        tambah(bagian, teks(nilai))
+    }
+    cetak("UNIT " + gabung_teks(bagian, ","))
+    isi data = dex_bangun(daftar)
+    tulis_berkas("dex-uji-keluar.dex", data)
+    cetak("DEXUJI " + teks(panjang(data)))
+    kembali kosong
+}

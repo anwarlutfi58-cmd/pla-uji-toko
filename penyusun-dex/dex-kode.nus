@@ -1,0 +1,147 @@
+// Penyusun DEX Bahasa Nusantara sendiri.
+// Bagian: pengkodean instruksi DEX simbolik menjadi unit
+// 16 bit. Bentuk instruksi daftar, contoh:
+//   ["return-void"]
+//   ["return-object", reg]
+//   ["const/4", reg, nilai]
+//   ["const-string", reg, "teks"]
+//   ["invoke-virtual", ref_metode, [reg, ...]]
+//   ["if-nez", reg, "label"], ["label", "label"]
+//   ["iget", reg_a, reg_b, ref_field]
+// ref_metode = [kelas_dex, nama, jenis_kembali, [parameter...]]
+// ref_field  = [kelas_dex, nama, jenis]
+
+isi DEX_OPCODE = {
+    "return-void": 14, "return": 15, "return-object": 17,
+    "move-result": 10, "move-result-object": 12,
+    "const/4": 18, "const-string": 26,
+    "invoke-virtual": 110, "invoke-super": 111,
+    "invoke-direct": 112, "invoke-static": 113,
+    "invoke-interface": 114,
+    "if-eqz": 56, "if-nez": 57,
+    "iget": 82, "iput": 89
+}
+
+fungsi dex_ukuran_instruksi(ins) {
+    isi nama = ins[0]
+    jika nama == "label" {
+        kembali 0
+    }
+    jika nama == "const-string" atau nama == "if-eqz" atau
+            nama == "if-nez" atau nama == "iget" atau
+            nama == "iput" {
+        kembali 2
+    }
+    jika mulai_dengan(nama, "invoke-") dan
+            bukan akhir_dengan(nama, "/range") {
+        kembali 3
+    }
+    isi ukuran_lanjut = dex_ukuran_lanjut(nama)
+    jika ukuran_lanjut > 0 {
+        kembali ukuran_lanjut
+    }
+    kembali 1
+}
+
+fungsi dex_kodekan_instruksi(kode, tabel) {
+    isi posisi_label = {}
+    isi letak = 0
+    untuk ins dalam kode["instruksi"] {
+        jika ins[0] == "label" {
+            posisi_label[ins[1]] = letak
+        }
+        letak = letak + dex_ukuran_instruksi(ins)
+    }
+    isi unit = []
+    letak = 0
+    untuk ins dalam kode["instruksi"] {
+        isi nama = ins[0]
+        jika nama != "label" {
+            isi op = DEX_OPCODE[nama]
+            jika nama == "return-void" {
+                tambah(unit, op)
+            } kalau tidak jika nama == "return" atau
+                    nama == "return-object" atau
+                    nama == "move-result" atau
+                    nama == "move-result-object" {
+                tambah(unit, op + ins[1] * 256)
+            } kalau tidak jika nama == "const/4" {
+                isi nilai = ins[2]
+                jika nilai < -8 atau nilai > 7 {
+                    lempar "const/4 di luar -8..7"
+                }
+                isi nibble = nilai % 16
+                jika nibble < 0 {
+                    nibble = nibble + 16
+                }
+                tambah(unit, op + ins[1] * 256 + nibble * 4096)
+            } kalau tidak jika nama == "const-string" {
+                tambah(unit, op + ins[1] * 256)
+                tambah(unit, tabel["idx_teks"][ins[2]])
+            } kalau tidak jika mulai_dengan(nama, "invoke-") dan
+                    bukan akhir_dengan(nama, "/range") {
+                isi ref = ins[1]
+                isi regs = ins[2]
+                jika panjang(regs) > 5 {
+                    lempar "invoke 35c maksimal 5 register"
+                }
+                isi penuh = salin_daftar(regs)
+                selama panjang(penuh) < 5 {
+                    tambah(penuh, 0)
+                }
+                // Format 35c: jumlah argumen di nibble
+                // tertinggi unit pertama, register kelima di
+                // nibble berikutnya. Tertukar membuat
+                // verifier ART menolak kelas_dex.
+                tambah(unit, op + penuh[4] * 256 +
+                    panjang(regs) * 4096)
+                isi kunci = dex_kunci_metode(ref[0], ref[1],
+                    ref[2], ref[3])
+                tambah(unit, tabel["idx_metode"][kunci])
+                tambah(unit, penuh[0] + penuh[1] * 16 +
+                    penuh[2] * 256 + penuh[3] * 4096)
+            } kalau tidak jika nama == "iget" atau
+                    nama == "iput" {
+                isi ref = ins[3]
+                tambah(unit, op + ins[1] * 256 + ins[2] * 4096)
+                isi kunci = dex_kunci_field(ref[0], ref[1],
+                    ref[2])
+                tambah(unit, tabel["idx_field"][kunci])
+            } kalau tidak jika nama == "if-eqz" atau
+                    nama == "if-nez" {
+                jika bukan ada(posisi_label, ins[2]) {
+                    lempar "label tidak dikenal: " + ins[2]
+                }
+                isi geser = posisi_label[ins[2]] - letak
+                jika geser < -32768 atau geser > 32767 {
+                    lempar "cabang if terlalu jauh"
+                }
+                tambah(unit, op + ins[1] * 256)
+                tambah(unit, dex_mod_pos(geser, 65536))
+            } kalau tidak {
+                isi unit_lanjut = dex_kodekan_lanjut(ins,
+                    tabel, posisi_label, letak)
+                jika unit_lanjut == kosong {
+                    lempar "instruksi tidak dikenal: " + nama
+                }
+                untuk nilai_unit dalam unit_lanjut {
+                    tambah(unit, nilai_unit)
+                }
+            }
+            letak = letak + dex_ukuran_instruksi(ins)
+        }
+    }
+    kembali unit
+}
+
+// Satu code_item: kepala 16 byte + unit instruksi.
+fungsi dex_bangun_code_item(kode, tabel) {
+    isi unit = dex_kodekan_instruksi(kode, tabel)
+    isi bagian = [u16le(kode["register"]) +
+        u16le(kode["masuk"]) + u16le(kode["keluar"]) +
+        u16le(0) + u32le(0) + u32le(panjang(unit))]
+    untuk nilai dalam unit {
+        tambah(bagian, u16le(nilai))
+    }
+    kembali gabung_teks(bagian, "")
+}
