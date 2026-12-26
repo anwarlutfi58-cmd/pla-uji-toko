@@ -178,3 +178,33 @@ terlalu lambat/batas langkah VM C; simbol Unicode
 bukan huruf bisa berbeda pesan galatnya dari Python.
 Runtime C dan pengemas APK masih tahap berikutnya.
 PLA Store resmi/katalog tidak diubah.
+
+## Uji-v0.5: pengemas APK Nusantara sendiri (26 Des 2026)
+
+Tahap kemandirian berikutnya yang ringan: pengemas APK
+kini ditulis Bahasa Nusantara sendiri di folder pengemas/
+(byte 91, manifest 232, zip 166, rsa 360, der 222,
+tanda 129, pengemas 117 baris), menggantikan pengemas
+Python untuk mode toko. Yang dibuat sendiri: manifest
+biner mode toko, resources.arsc kosong, ZIP sejajar
+4096 pustaka asli, CRC-32, deflate blok tersimpan,
+DER/PEM, bilangan besar Montgomery CRT, tanda tangan
+v1 JAR/PKCS#7 dan skema v2 RSA PKCS#1 SHA-256.
+
+Bukti komputer: tanda tangan RSA Nusantara identik
+dengan pengemas lama untuk pesan uji; APK uji-v0.5
+(1.062.318 byte) isi entri identik uji-v0.4 kecuali
+manifest (hanya byte versi 4->5) dan META-INF
+(digest/tanda tangan mengikuti); jarsigner menyatakan
+jar verified; blok v2 diverifikasi manual: digest isi
+cocok, tanda tangan sah, sidik jari sertifikat persis
+kunci PLA resmi; pustaka asli sejajar 4096; bytecode
+toko identik sehingga tampilan/label sama persis.
+
+Sisa jujur: entri terkompresi memakai deflate blok
+tersimpan (tidak diperkecil seperti zlib, APK lebih
+besar); DEX masih dari pembuat DEX yang ada; VM desktop
+alat bangun memakai batas langkah dinaikkan lewat
+define (runtime Android di APK tetap bawaan); runtime
+C tahap kemandirian berikutnya yang berat. PLA Store
+resmi/katalog tidak diubah.

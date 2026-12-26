@@ -1,0 +1,232 @@
+// Pengemas APK Bahasa Nusantara sendiri.
+// Bagian: AndroidManifest.xml biner (AXML) mode toko,
+// meniru persis keluaran pengemas lama untuk PlaUjiToko:
+// izin minimal toko, queries paket katalog, MainActivity
+// satu-satunya yang diekspor, penerima status tidak diekspor,
+// allowBackup=false, usesCleartextTraffic=false.
+
+isi NS_ANDROID = "http://schemas.android.com/apk/res/android"
+
+// ID sumber daya atribut android (public-final platform).
+isi ID_ATRIBUT = [
+    ["label", 16842753], ["icon", 16842754], ["name", 16842755],
+    ["exported", 16842768], ["configChanges", 16842783],
+    ["value", 16842788], ["minSdkVersion", 16843276],
+    ["versionCode", 16843291], ["versionName", 16843292],
+    ["targetSdkVersion", 16843376], ["extractNativeLibs", 16844010],
+    ["foregroundServiceType", 16844185],
+    ["allowAudioPlaybackCapture", 16844289],
+    ["required", 16843406], ["allowBackup", 16843392],
+    ["usesCleartextTraffic", 16844012]
+]
+
+// Jenis nilai Res_value.
+isi JENIS_TEKS = 3
+isi JENIS_ANGKA = 16
+isi JENIS_HEX = 17
+isi JENIS_BENAR_SALAH = 18
+
+isi kolam_daftar = []
+isi kolam_indeks = {}
+isi badan_manifest = []
+isi baris_manifest = 1
+
+fungsi kolam_tambah(teks) {
+    jika ada(kolam_indeks, teks) {
+        kembali kolam_indeks[teks]
+    }
+    isi indeks = panjang(kolam_daftar)
+    tambah(kolam_daftar, teks)
+    kolam_indeks[teks] = indeks
+    kembali indeks
+}
+
+fungsi panjang_axml(n) {
+    jika n < 128 {
+        kembali byte_satu(n)
+    }
+    kembali byte_satu(128 + lantai(n / 256)) + byte_satu(n)
+}
+
+fungsi bangun_kolam_teks() {
+    isi data = []
+    isi offset = []
+    isi posisi = 0
+    untuk teks dalam kolam_daftar {
+        tambah(offset, posisi)
+        isi potong = panjang_axml(panjang(teks)) +
+            panjang_axml(panjang(teks)) + teks + byte_satu(0)
+        tambah(data, potong)
+        posisi = posisi + panjang(potong)
+    }
+    isi isi_data = gabung_teks(data, "")
+    selama panjang(isi_data) % 4 != 0 {
+        isi_data = isi_data + byte_satu(0)
+    }
+    isi awal_teks = 28 + 4 * panjang(kolam_daftar)
+    isi kepala = u16le(1) + u16le(28) +
+        u32le(awal_teks + panjang(isi_data)) +
+        u32le(panjang(kolam_daftar)) + u32le(0) + u32le(256) +
+        u32le(awal_teks) + u32le(0)
+    isi daftar_offset = []
+    untuk o dalam offset {
+        tambah(daftar_offset, u32le(o))
+    }
+    kembali kepala + gabung_teks(daftar_offset, "") + isi_data
+}
+
+fungsi mulai_namespace() {
+    tambah(badan_manifest, u16le(256) + u16le(16) + u32le(24) +
+        u32le(baris_manifest) + u32le(4294967295) +
+        u32le(kolam_tambah("android")) +
+        u32le(kolam_tambah(NS_ANDROID)))
+}
+
+fungsi akhir_namespace() {
+    tambah(badan_manifest, u16le(257) + u16le(16) + u32le(24) +
+        u32le(baris_manifest) + u32le(4294967295) +
+        u32le(kolam_tambah("android")) +
+        u32le(kolam_tambah(NS_ANDROID)))
+}
+
+// atribut: daftar [nama, jenis, nilai, pakai_ns_android]
+fungsi mulai_elemen(nama, atribut) {
+    isi ukuran = 36 + 20 * panjang(atribut)
+    tambah(badan_manifest, u16le(258) + u16le(16) + u32le(ukuran) +
+        u32le(baris_manifest) + u32le(4294967295) +
+        u32le(4294967295) + u32le(kolam_tambah(nama)) +
+        u16le(20) + u16le(20) + u16le(panjang(atribut)) +
+        u16le(0) + u16le(0) + u16le(0))
+    untuk attr dalam atribut {
+        isi ns = 4294967295
+        jika attr[3] {
+            ns = kolam_tambah(NS_ANDROID)
+        }
+        isi mentah = 4294967295
+        isi data = 0
+        jika attr[1] == JENIS_TEKS {
+            mentah = kolam_tambah(attr[2])
+            data = mentah
+        } kalau tidak jika attr[1] == JENIS_BENAR_SALAH {
+            jika attr[2] {
+                data = 4294967295
+            }
+        } kalau tidak {
+            data = attr[2] % 4294967296
+            jika data < 0 {
+                data = data + 4294967296
+            }
+        }
+        tambah(badan_manifest, u32le(ns) +
+            u32le(kolam_tambah(attr[0])) + u32le(mentah) +
+            u16le(8) + byte_satu(0) + byte_satu(attr[1]) +
+            u32le(data))
+    }
+    baris_manifest = baris_manifest + 1
+}
+
+fungsi akhir_elemen(nama) {
+    tambah(badan_manifest, u16le(259) + u16le(16) + u32le(24) +
+        u32le(baris_manifest) + u32le(4294967295) +
+        u32le(4294967295) + u32le(kolam_tambah(nama)))
+    baris_manifest = baris_manifest + 1
+}
+
+fungsi elemen_nama(nama_elemen, nilai_nama) {
+    mulai_elemen(nama_elemen, [["name", JENIS_TEKS, nilai_nama, benar]])
+    akhir_elemen(nama_elemen)
+}
+
+fungsi buat_manifest_toko(paket, label, versi_code, versi_nama) {
+    kolam_daftar = []
+    kolam_indeks = {}
+    badan_manifest = []
+    baris_manifest = 1
+    // Nama atribut di awal kolam untuk peta sumber daya.
+    untuk pasangan dalam ID_ATRIBUT {
+        kolam_tambah(pasangan[0])
+    }
+    mulai_namespace()
+    mulai_elemen("manifest", [
+        ["package", JENIS_TEKS, paket, salah],
+        ["versionCode", JENIS_ANGKA, versi_code, benar],
+        ["versionName", JENIS_TEKS, versi_nama, benar]
+    ])
+    mulai_elemen("uses-sdk", [
+        ["minSdkVersion", JENIS_ANGKA, 24, benar],
+        ["targetSdkVersion", JENIS_ANGKA, 34, benar]
+    ])
+    akhir_elemen("uses-sdk")
+    isi izin_toko = [
+        "android.permission.INTERNET",
+        "android.permission.REQUEST_INSTALL_PACKAGES",
+        "android.permission.REQUEST_DELETE_PACKAGES",
+        "android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION",
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.QUERY_ALL_PACKAGES",
+        "android.permission.RECEIVE_BOOT_COMPLETED"
+    ]
+    untuk nama_izin dalam izin_toko {
+        elemen_nama("uses-permission", nama_izin)
+    }
+    mulai_elemen("queries", [])
+    isi paket_katalog = [
+        "id.pla.store", "com.pla.manajer", "com.pla.game",
+        "com.pla.player", "com.pla.voice", "com.pla.tts",
+        "id.pla.installer", "com.pla.roomplayer",
+        "com.pla.smartvision", "com.pla.humantap",
+        "com.lutfi.nusantaraai"
+    ]
+    untuk paket_satu dalam paket_katalog {
+        elemen_nama("package", paket_satu)
+    }
+    akhir_elemen("queries")
+    mulai_elemen("application", [
+        ["label", JENIS_TEKS, label, benar],
+        ["extractNativeLibs", JENIS_BENAR_SALAH, benar, benar],
+        ["allowBackup", JENIS_BENAR_SALAH, salah, benar],
+        ["usesCleartextTraffic", JENIS_BENAR_SALAH, salah, benar]
+    ])
+    // configChanges: orientation | screenSize | keyboardHidden
+    mulai_elemen("activity", [
+        ["name", JENIS_TEKS, paket + ".MainActivity", benar],
+        ["label", JENIS_TEKS, label, benar],
+        ["exported", JENIS_BENAR_SALAH, benar, benar],
+        ["configChanges", JENIS_HEX, 128 + 1024 + 32, benar]
+    ])
+    mulai_elemen("intent-filter", [])
+    elemen_nama("action", "android.intent.action.MAIN")
+    elemen_nama("category", "android.intent.category.LAUNCHER")
+    akhir_elemen("intent-filter")
+    akhir_elemen("activity")
+    mulai_elemen("receiver", [
+        ["name", JENIS_TEKS, paket + ".PenerimaAksi", benar],
+        ["exported", JENIS_BENAR_SALAH, salah, benar]
+    ])
+    mulai_elemen("intent-filter", [])
+    elemen_nama("action", paket + ".STATUS_TOKO")
+    elemen_nama("action", "android.intent.action.BOOT_COMPLETED")
+    elemen_nama("category", "android.intent.category.DEFAULT")
+    akhir_elemen("intent-filter")
+    akhir_elemen("receiver")
+    akhir_elemen("application")
+    akhir_elemen("manifest")
+    akhir_namespace()
+    isi badan = gabung_teks(badan_manifest, "")
+    isi kolam = bangun_kolam_teks()
+    isi peta_bagian = [u16le(384) + u16le(8) +
+        u32le(8 + 4 * panjang(ID_ATRIBUT))]
+    untuk pasangan dalam ID_ATRIBUT {
+        tambah(peta_bagian, u32le(pasangan[1]))
+    }
+    isi peta = gabung_teks(peta_bagian, "")
+    isi total = 8 + panjang(kolam) + panjang(peta) + panjang(badan)
+    kembali u16le(3) + u16le(8) + u32le(total) + kolam + peta + badan
+}
+
+// resources.arsc kosong yang sah (40 byte), seperti pengemas lama.
+fungsi buat_resources_kosong() {
+    kembali u16le(2) + u16le(12) + u32le(40) + u32le(0) +
+        u16le(1) + u16le(28) + u32le(28) + u32le(0) + u32le(0) +
+        u32le(256) + u32le(28) + u32le(0)
+}

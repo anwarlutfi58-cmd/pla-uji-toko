@@ -1,0 +1,222 @@
+// Pengemas APK Bahasa Nusantara sendiri.
+// Bagian: baca/tulis DER dan PEM untuk kunci RSA privat dan
+// sertifikat X.509, meniru pengemas lama. Nilai kunci tidak
+// pernah dicetak; berkas PEM sementara dibuat pemanggil di
+// folder terbatas lalu dihapus.
+
+// Dekode base64 sendiri: abaikan semua bukan abjad base64
+// (baris baru PEM), berhenti pada bantalan "=".
+fungsi dekode64_sendiri(isi_data) {
+    isi nilai = []
+    isi i = 0
+    selama i < panjang(isi_data) {
+        isi k = kode_byte(huruf_pada(isi_data, i))
+        isi v = -1
+        jika k >= 65 dan k <= 90 {
+            v = k - 65
+        } kalau tidak jika k >= 97 dan k <= 122 {
+            v = k - 71
+        } kalau tidak jika k >= 48 dan k <= 57 {
+            v = k + 4
+        } kalau tidak jika k == 43 {
+            v = 62
+        } kalau tidak jika k == 47 {
+            v = 63
+        }
+        jika v >= 0 {
+            tambah(nilai, v)
+        }
+        i = i + 1
+    }
+    isi bagian = []
+    isi j = 0
+    selama j + 4 <= panjang(nilai) {
+        isi gabung = nilai[j] * 262144 + nilai[j + 1] * 4096 +
+            nilai[j + 2] * 64 + nilai[j + 3]
+        tambah(bagian, byte_satu(lantai(gabung / 65536)) +
+            byte_satu(lantai(gabung / 256)) + byte_satu(gabung))
+        j = j + 4
+    }
+    isi sisa = panjang(nilai) - j
+    jika sisa == 3 {
+        isi gabung = nilai[j] * 262144 + nilai[j + 1] * 4096 +
+            nilai[j + 2] * 64
+        tambah(bagian, byte_satu(lantai(gabung / 65536)) +
+            byte_satu(lantai(gabung / 256)))
+    } kalau tidak jika sisa == 2 {
+        isi gabung = nilai[j] * 262144 + nilai[j + 1] * 4096
+        tambah(bagian, byte_satu(lantai(gabung / 65536)))
+    }
+    kembali gabung_teks(bagian, "")
+}
+
+fungsi baca_pem(jalur, label) {
+    isi isi_teks = baca_berkas(jalur)
+    isi awal = "-----BEGIN " + label + "-----"
+    isi akhir = "-----END " + label + "-----"
+    isi potong = pisah_teks(isi_teks, awal)
+    jika panjang(potong) < 2 {
+        lempar jalur + ": blok PEM " + label + " tidak ditemukan"
+    }
+    isi isi_data = pisah_teks(potong[1], akhir)[0]
+    kembali dekode64_sendiri(isi_data)
+}
+
+// Baca satu TLV DER di posisi pos.
+// Kembali [tag, awal_isi, akhir, awal_tlv].
+fungsi der_baca(data, pos) {
+    isi awal_tlv = pos
+    isi tag = byte_pada(data, pos)
+    pos = pos + 1
+    jika tag % 32 == 31 {
+        selama byte_pada(data, pos) >= 128 {
+            pos = pos + 1
+        }
+        pos = pos + 1
+    }
+    isi byte_panjang = byte_pada(data, pos)
+    pos = pos + 1
+    isi panjang_isi = byte_panjang
+    jika byte_panjang >= 128 {
+        isi jumlah = byte_panjang - 128
+        panjang_isi = 0
+        isi i = 0
+        selama i < jumlah {
+            panjang_isi = panjang_isi * 256 + byte_pada(data, pos)
+            pos = pos + 1
+            i = i + 1
+        }
+    }
+    kembali [tag, pos, pos + panjang_isi, awal_tlv]
+}
+
+fungsi der_anak(data, awal, akhir) {
+    isi anak = []
+    isi pos = awal
+    selama pos < akhir {
+        isi tlv = der_baca(data, pos)
+        tambah(anak, tlv)
+        pos = tlv[2]
+    }
+    kembali anak
+}
+
+// Byte integer DER tanpa byte nol di depan.
+fungsi der_integer_byte(data, tlv) {
+    isi awal = tlv[1]
+    selama awal + 1 < tlv[2] dan byte_pada(data, awal) == 0 {
+        awal = awal + 1
+    }
+    kembali potong_teks(data, awal, tlv[2])
+}
+
+// Kunci RSA privat PEM (PKCS#8 atau PKCS#1) sebagai kamus
+// byte {n, e, d, p, q, dp, dq, qinv}.
+fungsi kunci_rsa_dari_pem(jalur) {
+    isi isi_teks = baca_berkas(jalur)
+    isi der = ""
+    jika mengandung(isi_teks, "BEGIN RSA PRIVATE KEY") {
+        der = baca_pem(jalur, "RSA PRIVATE KEY")
+    } kalau tidak {
+        der = baca_pem(jalur, "PRIVATE KEY")
+        isi luar = der_baca(der, 0)
+        isi anak_luar = der_anak(der, luar[1], luar[2])
+        der = potong_teks(der, anak_luar[2][1], anak_luar[2][2])
+    }
+    isi akar = der_baca(der, 0)
+    isi anak = der_anak(der, akar[1], akar[2])
+    // RSAPrivateKey: versi, n, e, d, p, q, dp, dq, qinv
+    kembali {
+        "n": der_integer_byte(der, anak[1]),
+        "e": der_integer_byte(der, anak[2]),
+        "d": der_integer_byte(der, anak[3]),
+        "p": der_integer_byte(der, anak[4]),
+        "q": der_integer_byte(der, anak[5]),
+        "dp": der_integer_byte(der, anak[6]),
+        "dq": der_integer_byte(der, anak[7]),
+        "qinv": der_integer_byte(der, anak[8])
+    }
+}
+
+fungsi isi_tbs(der_sertifikat) {
+    isi akar = der_baca(der_sertifikat, 0)
+    isi anak = der_anak(der_sertifikat, akar[1], akar[2])
+    isi tbs = anak[0]
+    kembali der_anak(der_sertifikat, tbs[1], tbs[2])
+}
+
+fungsi geser_tbs(daftar_tbs) {
+    jika daftar_tbs[0][0] == 160 {
+        kembali 1
+    }
+    kembali 0
+}
+
+// SubjectPublicKeyInfo mentah dari sertifikat.
+fungsi spki_dari_sertifikat(der_sertifikat) {
+    isi daftar = isi_tbs(der_sertifikat)
+    isi spki = daftar[geser_tbs(daftar) + 5]
+    kembali potong_teks(der_sertifikat, spki[3], spki[2])
+}
+
+// [issuer mentah, serial mentah] dari sertifikat.
+fungsi issuer_dan_serial(der_sertifikat) {
+    isi daftar = isi_tbs(der_sertifikat)
+    isi geser = geser_tbs(daftar)
+    isi serial = daftar[geser]
+    isi issuer = daftar[geser + 2]
+    kembali [
+        potong_teks(der_sertifikat, issuer[3], issuer[2]),
+        potong_teks(der_sertifikat, serial[3], serial[2])
+    ]
+}
+
+// ---- Tulis DER ----
+
+fungsi der_panjang(n) {
+    jika n < 128 {
+        kembali byte_satu(n)
+    }
+    isi bagian = []
+    isi sisa = n
+    selama sisa > 0 {
+        tambah(bagian, byte_satu(sisa))
+        sisa = lantai(sisa / 256)
+    }
+    isi hasil = byte_satu(128 + panjang(bagian))
+    isi i = panjang(bagian) - 1
+    selama i >= 0 {
+        hasil = hasil + bagian[i]
+        i = i - 1
+    }
+    kembali hasil
+}
+
+fungsi der_tlv(tag, isi_data) {
+    kembali byte_satu(tag) + der_panjang(panjang(isi_data)) + isi_data
+}
+
+fungsi der_oid(komponen) {
+    isi isi_data = byte_satu(komponen[0] * 40 + komponen[1])
+    isi i = 2
+    selama i < panjang(komponen) {
+        isi nilai = komponen[i]
+        isi tumpuk = [nilai % 128]
+        nilai = lantai(nilai / 128)
+        selama nilai > 0 {
+            tambah(tumpuk, 128 + nilai % 128)
+            nilai = lantai(nilai / 128)
+        }
+        isi j = panjang(tumpuk) - 1
+        selama j >= 0 {
+            isi_data = isi_data + byte_satu(tumpuk[j])
+            j = j - 1
+        }
+        i = i + 1
+    }
+    kembali der_tlv(6, isi_data)
+}
+
+fungsi der_algoritma(oid) {
+    kembali der_tlv(48, der_oid(oid) + byte_satu(5) + byte_satu(0))
+}

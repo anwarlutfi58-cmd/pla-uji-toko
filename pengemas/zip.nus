@@ -1,0 +1,166 @@
+// Pengemas APK Bahasa Nusantara sendiri.
+// Bagian: ZIP dengan penyelarasan (zipalign sendiri) dan
+// CRC-32. Entri terkompresi memakai deflate blok tersimpan
+// (stored) yang sah: isi sama persis, hanya tidak diperkecil
+// seperti zlib pengemas lama. Pustaka asli tetap tidak
+// dikompresi dan sejajar 4096 seperti sebelumnya.
+
+isi TABEL_CRC = []
+isi TABEL_XOR8 = []
+
+fungsi siapkan_tabel_crc() {
+    jika panjang(TABEL_CRC) > 0 {
+        kembali kosong
+    }
+    // Tabel XOR 8 bit datar 256x256 agar CRC per byte cepat.
+    isi a = 0
+    selama a < 256 {
+        isi b = 0
+        selama b < 256 {
+            isi hasil = 0
+            isi pangkat = 1
+            isi bit = 0
+            selama bit < 8 {
+                jika lantai(a / pangkat) % 2 !=
+                        lantai(b / pangkat) % 2 {
+                    hasil = hasil + pangkat
+                }
+                pangkat = pangkat * 2
+                bit = bit + 1
+            }
+            tambah(TABEL_XOR8, hasil)
+            b = b + 1
+        }
+        a = a + 1
+    }
+    // Tabel CRC-32 polinomial terbalik 0xEDB88320.
+    isi n = 0
+    selama n < 256 {
+        isi c = n
+        isi k = 0
+        selama k < 8 {
+            jika c % 2 == 1 {
+                c = xor32(lantai(c / 2), 3988292384)
+            } kalau tidak {
+                c = lantai(c / 2)
+            }
+            k = k + 1
+        }
+        tambah(TABEL_CRC, c)
+        n = n + 1
+    }
+    kembali kosong
+}
+
+fungsi xor8(a, b) {
+    kembali TABEL_XOR8[a * 256 + b]
+}
+
+fungsi crc32(data) {
+    siapkan_tabel_crc()
+    // CRC disimpan sebagai 4 byte c0..c3 (c0 terendah).
+    isi c0 = 255
+    isi c1 = 255
+    isi c2 = 255
+    isi c3 = 255
+    isi i = 0
+    isi n = panjang(data)
+    selama i < n {
+        isi indeks = xor8(c0, byte_pada(data, i))
+        isi t = TABEL_CRC[indeks]
+        isi t0 = t % 256
+        isi t1 = lantai(t / 256) % 256
+        isi t2 = lantai(t / 65536) % 256
+        isi t3 = lantai(t / 16777216) % 256
+        c0 = xor8(t0, c1)
+        c1 = xor8(t1, c2)
+        c2 = xor8(t2, c3)
+        c3 = t3
+        i = i + 1
+    }
+    kembali xor8(c0, 255) + xor8(c1, 255) * 256 +
+        xor8(c2, 255) * 65536 + xor8(c3, 255) * 16777216
+}
+
+// Deflate mentah blok tersimpan, per potongan maks 65535 byte.
+fungsi deflate_tersimpan(data) {
+    isi bagian = []
+    isi posisi = 0
+    isi n = panjang(data)
+    jika n == 0 {
+        kembali byte_satu(1) + u16le(0) + u16le(65535)
+    }
+    selama posisi < n {
+        isi ambil = n - posisi
+        jika ambil > 65535 {
+            ambil = 65535
+        }
+        isi akhir = 0
+        jika posisi + ambil >= n {
+            akhir = 1
+        }
+        tambah(bagian, byte_satu(akhir) + u16le(ambil) +
+            u16le(65535 - ambil) +
+            potong_teks(data, posisi, posisi + ambil))
+        posisi = posisi + ambil
+    }
+    kembali gabung_teks(bagian, "")
+}
+
+// entri: daftar kamus {nama, data, kompres, sejajar}
+// Mengembalikan [badan, direktori_pusat, eocd_tanpa_offset].
+fungsi bangun_zip(entri) {
+    isi badan = []
+    isi pusat = []
+    isi offset = 0
+    untuk e dalam entri {
+        isi nama = e.nama
+        isi data = e.data
+        isi crc = crc32(data)
+        isi metode = 0
+        isi isi_data = data
+        jika e.kompres {
+            metode = 8
+            isi_data = deflate_tersimpan(data)
+        }
+        isi extra = ""
+        jika e.sejajar > 1 {
+            isi tanpa_extra = offset + 30 + panjang(nama)
+            isi sisa = (e.sejajar - tanpa_extra % e.sejajar) %
+                e.sejajar
+            jika sisa != 0 {
+                jika sisa < 4 {
+                    sisa = sisa + e.sejajar
+                }
+                // ID extra penyelarasan 0xD935.
+                extra = u16le(55605) + u16le(sisa - 4) +
+                    ulang_teks(byte_satu(0), sisa - 4)
+            }
+        }
+        isi versi_butuh = 10
+        jika e.kompres {
+            versi_butuh = 20
+        }
+        isi kepala = u32le(67324752) + u16le(versi_butuh) +
+            u16le(2048) + u16le(metode) + u16le(0) + u16le(33) +
+            u32le(crc) + u32le(panjang(isi_data)) +
+            u32le(panjang(data)) + u16le(panjang(nama)) +
+            u16le(panjang(extra)) + nama + extra
+        tambah(badan, kepala)
+        tambah(badan, isi_data)
+        // Izin berkas 0o100644 digeser 16 bit.
+        tambah(pusat, u32le(33639248) + u16le(20) +
+            u16le(versi_butuh) + u16le(2048) + u16le(metode) +
+            u16le(0) + u16le(33) + u32le(crc) +
+            u32le(panjang(isi_data)) + u32le(panjang(data)) +
+            u16le(panjang(nama)) + u16le(0) + u16le(0) +
+            u16le(0) + u16le(0) + u32le(2175008768) +
+            u32le(offset) + nama)
+        offset = offset + panjang(kepala) + panjang(isi_data)
+    }
+    isi pusat_teks = gabung_teks(pusat, "")
+    isi eocd = u32le(101010256) + u16le(0) + u16le(0) +
+        u16le(panjang(entri)) + u16le(panjang(entri)) +
+        u32le(panjang(pusat_teks)) + u32le(0) + u16le(0)
+    kembali [gabung_teks(badan, ""), pusat_teks, eocd]
+}

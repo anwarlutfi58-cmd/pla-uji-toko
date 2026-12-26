@@ -1,0 +1,129 @@
+// Pengemas APK Bahasa Nusantara sendiri.
+// Bagian: tanda tangan v1 (JAR/PKCS#7) dan skema v2 APK,
+// meniru persis pengemas lama: MANIFEST.MF, CERT.SF,
+// CERT.RSA, dan blok penandatangan sebelum direktori pusat.
+
+isi CRLF = dekode64("DQo=")
+
+fungsi b64_digest(data) {
+    kembali kode64(sha256_byte(data))
+}
+
+fungsi buat_pkcs7(isi_sf, der_sertifikat, kunci) {
+    isi atribut1 = der_tlv(48, der_oid([1, 2, 840, 113549, 1, 9, 3]) +
+        der_tlv(49, der_oid([1, 2, 840, 113549, 1, 7, 1])))
+    isi atribut2 = der_tlv(48, der_oid([1, 2, 840, 113549, 1, 9, 4]) +
+        der_tlv(49, der_tlv(4, sha256_byte(isi_sf))))
+    // SET OF diurutkan menurut pengkodean DER.
+    isi isi_atribut = atribut1 + atribut2
+    jika atribut2 < atribut1 {
+        isi_atribut = atribut2 + atribut1
+    }
+    isi tanda_tangan = tanda_rsa_sha256(kunci,
+        der_tlv(49, isi_atribut))
+    isi issuer_serial = issuer_dan_serial(der_sertifikat)
+    isi info_penanda = der_tlv(48,
+        der_tlv(2, byte_satu(1)) +
+        der_tlv(48, issuer_serial[0] + issuer_serial[1]) +
+        der_algoritma([2, 16, 840, 1, 101, 3, 4, 2, 1]) +
+        der_tlv(160, isi_atribut) +
+        der_algoritma([1, 2, 840, 113549, 1, 1, 1]) +
+        der_tlv(4, tanda_tangan))
+    isi data_tertanda = der_tlv(48,
+        der_tlv(2, byte_satu(1)) +
+        der_tlv(49, der_algoritma([2, 16, 840, 1, 101, 3, 4, 2, 1])) +
+        der_tlv(48, der_oid([1, 2, 840, 113549, 1, 7, 1])) +
+        der_tlv(160, der_sertifikat) +
+        der_tlv(49, info_penanda))
+    kembali der_tlv(48,
+        der_oid([1, 2, 840, 113549, 1, 7, 2]) +
+        der_tlv(160, data_tertanda))
+}
+
+// Tiga entri META-INF untuk ditambahkan ke daftar entri zip.
+fungsi buat_tanda_tangan_v1(entri, der_sertifikat, kunci) {
+    isi bagian_manifest = []
+    isi manifest_bagian = [
+        "Manifest-Version: 1.0" + CRLF + "Created-By: Nusantara" + CRLF + CRLF]
+    untuk e dalam entri {
+        isi bagian = "Name: " + e.nama +
+            CRLF + "SHA-256-Digest: " + b64_digest(e.data) + CRLF + CRLF
+        tambah(bagian_manifest, [e.nama, bagian])
+        tambah(manifest_bagian, bagian)
+    }
+    isi manifest = gabung_teks(manifest_bagian, "")
+    isi sf_bagian = ["Signature-Version: 1.0" + CRLF +
+        "Created-By: Nusantara" + CRLF +
+        "SHA-256-Digest-Manifest: " + b64_digest(manifest) +
+        CRLF + "X-Android-APK-Signed: 2" + CRLF + CRLF]
+    untuk pasangan dalam bagian_manifest {
+        tambah(sf_bagian, "Name: " + pasangan[0] +
+            CRLF + "SHA-256-Digest: " + b64_digest(pasangan[1]) +
+            CRLF + CRLF)
+    }
+    isi sf = gabung_teks(sf_bagian, "")
+    isi pkcs7 = buat_pkcs7(sf, der_sertifikat, kunci)
+    kembali [
+        {"nama": "META-INF/MANIFEST.MF", "data": manifest,
+            "kompres": benar, "sejajar": 4},
+        {"nama": "META-INF/CERT.SF", "data": sf,
+            "kompres": benar, "sejajar": 4},
+        {"nama": "META-INF/CERT.RSA", "data": pkcs7,
+            "kompres": benar, "sejajar": 4}
+    ]
+}
+
+// ---- Skema v2 ----
+
+fungsi berawalan_panjang(data) {
+    kembali u32le(panjang(data)) + data
+}
+
+// Digest isi v2: potongan 1 MiB per bagian.
+fungsi digest_isi(bagian_daftar) {
+    isi digest_potongan = []
+    untuk isi_data dalam bagian_daftar {
+        jika panjang(isi_data) == 0 {
+            tambah(digest_potongan, sha256_byte(
+                byte_satu(165) + u32le(0)))
+        }
+        isi posisi = 0
+        selama posisi < panjang(isi_data) {
+            isi ambil = panjang(isi_data) - posisi
+            jika ambil > 1048576 {
+                ambil = 1048576
+            }
+            tambah(digest_potongan, sha256_byte(
+                byte_satu(165) + u32le(ambil) +
+                potong_teks(isi_data, posisi, posisi + ambil)))
+            posisi = posisi + ambil
+        }
+    }
+    kembali sha256_byte(byte_satu(90) +
+        u32le(panjang(digest_potongan)) +
+        gabung_teks(digest_potongan, ""))
+}
+
+fungsi buat_blok_penandatangan(digest, der_sertifikat, spki,
+        kunci) {
+    // Algoritma RSA PKCS#1 SHA-256 = 0x0103 = 259.
+    isi daftar_digest = berawalan_panjang(
+        u32le(259) + berawalan_panjang(digest))
+    isi daftar_sertifikat = berawalan_panjang(der_sertifikat)
+    isi data_tertanda = berawalan_panjang(daftar_digest) +
+        berawalan_panjang(daftar_sertifikat) +
+        berawalan_panjang("") + berawalan_panjang("")
+    isi tanda_tangan = tanda_rsa_sha256(kunci, data_tertanda)
+    isi daftar_tanda = berawalan_panjang(
+        u32le(259) + berawalan_panjang(tanda_tangan))
+    isi penanda = berawalan_panjang(data_tertanda) +
+        berawalan_panjang(daftar_tanda) +
+        berawalan_panjang(spki)
+    isi nilai_v2 = berawalan_panjang(berawalan_panjang(penanda))
+    // ID blok v2 0x7109871A = 1896449818.
+    isi pasangan = u64le(4 + panjang(nilai_v2)) +
+        u32le(1896449818) + nilai_v2
+    isi ukuran_blok = panjang(pasangan) + 8 + 16
+    kembali u64le(ukuran_blok) + pasangan +
+        u64le(ukuran_blok) + "APK Sig Block 42"
+}

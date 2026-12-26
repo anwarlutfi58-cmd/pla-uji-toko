@@ -1,0 +1,91 @@
+// Pengemas APK Bahasa Nusantara sendiri.
+// Bagian: bantuan byte. Teks di VM adalah byte mentah, jadi
+// data biner (manifest, zip, tanda tangan) dibangun sebagai
+// teks byte dan digabung dari daftar potongan agar tidak
+// menyalin berulang-ulang.
+
+fungsi byte_satu(nilai) {
+    kembali potong_teks(HURUF_BYTE[nilai % 256], 0, 1)
+}
+
+fungsi u16le(nilai) {
+    kembali byte_satu(nilai) + byte_satu(lantai(nilai / 256))
+}
+
+fungsi u32le(nilai) {
+    isi hasil = ""
+    isi sisa = nilai
+    isi i = 0
+    selama i < 4 {
+        hasil = hasil + byte_satu(sisa)
+        sisa = lantai(sisa / 256)
+        i = i + 1
+    }
+    kembali hasil
+}
+
+fungsi u64le(nilai) {
+    isi hasil = ""
+    isi sisa = nilai
+    isi i = 0
+    selama i < 8 {
+        hasil = hasil + byte_satu(sisa)
+        sisa = lantai(sisa / 256)
+        i = i + 1
+    }
+    kembali hasil
+}
+
+// Nilai byte pada posisi i dari teks byte.
+fungsi byte_pada(data, i) {
+    kembali kode_byte(huruf_pada(data, i))
+}
+
+// Teks byte dari heksadesimal huruf kecil (hasil sidik_sha256).
+fungsi byte_dari_hex(hex) {
+    isi bagian = []
+    isi i = 0
+    selama i + 1 < panjang(hex) {
+        isi tinggi = nilai_hex(huruf_pada(hex, i))
+        isi rendah = nilai_hex(huruf_pada(hex, i + 1))
+        tambah(bagian, byte_satu(tinggi * 16 + rendah))
+        i = i + 2
+    }
+    kembali gabung_teks(bagian, "")
+}
+
+fungsi nilai_hex(huruf) {
+    isi k = kode_byte(huruf)
+    jika k >= 48 dan k <= 57 {
+        kembali k - 48
+    }
+    jika k >= 97 dan k <= 102 {
+        kembali k - 87
+    }
+    jika k >= 65 dan k <= 70 {
+        kembali k - 55
+    }
+    kembali 0
+}
+
+// SHA-256 mentah 32 byte memakai sidik_sha256 bawaan VM.
+fungsi sha256_byte(data) {
+    kembali byte_dari_hex(sidik_sha256(data))
+}
+
+// XOR dua bilangan 32 bit tanpa operator bit: per bit aritmetika.
+fungsi xor32(a, b) {
+    isi hasil = 0
+    isi pangkat = 1
+    isi i = 0
+    selama i < 32 {
+        isi bit_a = lantai(a / pangkat) % 2
+        isi bit_b = lantai(b / pangkat) % 2
+        jika bit_a != bit_b {
+            hasil = hasil + pangkat
+        }
+        pangkat = pangkat * 2
+        i = i + 1
+    }
+    kembali hasil
+}

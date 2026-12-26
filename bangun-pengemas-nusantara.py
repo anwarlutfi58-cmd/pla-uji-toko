@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+"""Bangun PlaUjiToko dengan pengemas Bahasa Nusantara sendiri.
+
+Rantai: penyusun Nusantara (penyusun/) mengompilasi program
+toko dan pengemas (pengemas/), keduanya dijalankan di VM C
+(uji_host dari runtime/vm.c). Pengemas Nusantara membuat
+manifest biner, ZIP sejajar, tanda tangan v1+v2 kunci PLA
+resmi. Skrip Python ini hanya menyiapkan PEM sementara dari
+brankas lokal, memeriksa sidik jari sertifikat, dan
+menjalankan tahap-tahap itu; nilai sandi/kunci tidak pernah
+dicetak, dicatat, atau dimasukkan ke repo. DEX masih dari
+pembuat DEX yang ada (dist/classes-ujitoko.dex).
+"""
+import hashlib
+import os
+import subprocess
+import sys
+import tempfile
+
+AKAR = os.path.dirname(os.path.abspath(__file__))
+BRANKAS = os.path.expanduser("~/workspace/pla-game-signing")
+SIDIK_RESmi = ("3C:F4:FF:F1:73:AF:5E:17:D9:F3:18:F3:B8:71:E0:56:"
+               "22:7B:A1:CA:BA:54:3F:EF:25:E7:A3:51:E1:13:C2:8F")
+
+
+def baca_sandi():
+    isi = {}
+    with open(os.path.join(BRANKAS, "sandi.properties"),
+              encoding="utf-8") as f:
+        for baris in f:
+            baris = baris.strip()
+            if not baris or baris.startswith("#"):
+                continue
+            for pemisah in ("=", ":"):
+                if pemisah in baris:
+                    kunci, nilai = baris.split(pemisah, 1)
+                    isi[kunci.strip().lower()] = nilai.strip()
+                    break
+    for kunci, nilai in isi.items():
+        if "pass" in kunci or "sandi" in kunci:
+            return nilai
+    raise SystemExit("sandi kunci tidak ditemukan di brankas")
+
+
+def jalankan(perintah, env=None, cwd=None):
+    hasil = subprocess.run(perintah, env=env, cwd=cwd,
+                           capture_output=True, text=True)
+    if hasil.returncode != 0:
+        raise SystemExit("perintah gagal: %s\n%s%s"
+                         % (perintah[0], hasil.stdout[-800:],
+                            hasil.stderr[-500:]))
+    return hasil.stdout
+
+
+def main():
+    versi_code = int(sys.argv[1]) if len(sys.argv) > 1 else 5
+    versi_nama = sys.argv[2] if len(sys.argv) > 2 else "0.5-uji"
+    sandi = baca_sandi()
+    env = dict(os.environ)
+    env["PLA_SANDI_SEMENTARA"] = sandi
+    with tempfile.TemporaryDirectory(
+            prefix="pla-pengemas-", dir="/tmp") as folder:
+        os.chmod(folder, 0o700)
+        kunci_pem = os.path.join(folder, "kunci.pem")
+        sertifikat_pem = os.path.join(folder, "sertifikat.pem")
+        p12 = os.path.join(BRANKAS, "kunci.p12")
+        jalankan(["openssl", "pkcs12", "-legacy", "-in", p12,
+                  "-passin", "env:PLA_SANDI_SEMENTARA",
+                  "-nocerts", "-nodes", "-out", kunci_pem], env)
+        jalankan(["openssl", "pkcs12", "-legacy", "-in", p12,
+                  "-passin", "env:PLA_SANDI_SEMENTARA",
+                  "-clcerts", "-nokeys",
+                  "-out", sertifikat_pem], env)
+        der_jalur = os.path.join(folder, "sertifikat.der")
+        jalankan(["openssl", "x509", "-in", sertifikat_pem,
+                  "-outform", "DER", "-out", der_jalur], env)
+        with open(der_jalur, "rb") as f:
+            sidik = hashlib.sha256(f.read()).hexdigest().upper()
+        sidik_kolon = ":".join(
+            sidik[i:i + 2] for i in range(0, len(sidik), 2))
+        if sidik_kolon != SIDIK_RESmi:
+            raise SystemExit(
+                "sidik jari sertifikat bukan kunci PLA resmi, "
+                "APK tidak dibangun")
+        print("Sidik jari sertifikat cocok kunci PLA resmi.")
+
+        # VM C desktop untuk menjalankan penyusun + pengemas.
+        vm = os.path.join(folder, "uji_host")
+        # Batas langkah dinaikkan hanya untuk VM desktop alat
+        # bangun (tanda tangan RSA pengemas melewati batas
+        # aplikasi); runtime Android di APK tetap bawaan.
+        jalankan(["gcc", "-O2", "-DLANGKAH_MAKS=4000000000L",
+                  "-o", vm,
+                  os.path.join(AKAR, "jalur-pertama", "runtime",
+                               "vm.c"),
+                  os.path.join(AKAR, "jalur-pertama", "runtime",
+                               "uji_host.c"), "-lm"], env)
+        # Benih penyusun: dikompilasi sekali dari sumbernya;
+        # penyusun itu sendiri terbukti mengompilasi dirinya
+        # identik (uji-v0.4), jadi benih tidak mengubah hasil.
+        penyusun_nbc = os.path.join(folder, "penyusun.nbc")
+        jalankan([sys.executable,
+                  os.path.join(AKAR, "jalur-pertama", "kompiler",
+                               "nusantara.py"),
+                  "compile",
+                  os.path.join(AKAR, "penyusun", "penyusun.nus"),
+                  penyusun_nbc], env)
+
+        def kompilasi_nusantara(sumber, keluar):
+            with open(os.path.join(folder, "penyusun-masuk.txt"),
+                      "w", encoding="utf-8") as f:
+                f.write("%s\n%s\n%s\n" % (
+                    sumber, keluar, os.path.dirname(sumber)))
+            hasil = jalankan([vm, penyusun_nbc], env, cwd=folder)
+            print(hasil.strip().splitlines()[0])
+
+        toko_nbc = os.path.join(AKAR, "dist", "uji-toko.nbc")
+        kompilasi_nusantara(os.path.join(AKAR, "uji-toko.nus"),
+                            toko_nbc)
+        pengemas_nbc = os.path.join(folder, "pengemas.nbc")
+        kompilasi_nusantara(
+            os.path.join(AKAR, "pengemas", "pengemas.nus"),
+            pengemas_nbc)
+
+        runtime = os.path.join(AKAR, "jalur-pertama", "runtime",
+                               "build")
+        keluar = os.path.join(AKAR, "dist", "PlaUjiToko.apk")
+        baris_masuk = [
+            os.path.join(runtime, "arm64-v8a", "libnusantara.so"),
+            os.path.join(runtime, "armeabi-v7a", "libnusantara.so"),
+            os.path.join(runtime, "x86_64", "libnusantara.so"),
+            toko_nbc,
+            os.path.join(AKAR, "uji-toko.nus"),
+            os.path.join(AKAR, "dist", "classes-ujitoko.dex"),
+            "id.pla.ujitoko", "PlaUjiToko",
+            str(versi_code), versi_nama,
+            kunci_pem, sertifikat_pem, keluar,
+        ]
+        with open(os.path.join(folder, "pengemas-masuk.txt"),
+                  "w", encoding="utf-8") as f:
+            f.write("\n".join(baris_masuk) + "\n")
+        hasil = jalankan([vm, pengemas_nbc], env, cwd=folder)
+        print(hasil.strip().splitlines()[0])
+    print("APK uji selesai: dist/PlaUjiToko.apk")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

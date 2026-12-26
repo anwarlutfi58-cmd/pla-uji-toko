@@ -1,0 +1,360 @@
+// Pengemas APK Bahasa Nusantara sendiri.
+// Bagian: bilangan besar dan tanda tangan RSA PKCS#1 v1.5
+// SHA-256, ditulis sendiri dalam Bahasa Nusantara.
+// Angka VM adalah double; anggota (limb) basis 2^26 membuat
+// hasil kali dua anggota di bawah 2^52 sehingga tetap tepat.
+// Perkalian Montgomery CIOS, pangkat modular dengan sisa
+// Tiongkok (CRT) dari p, q, dp, dq, qinv kunci privat.
+
+isi BASIS = 67108864
+
+// Bilangan besar: daftar anggota basis 2^26, terendah dulu.
+fungsi besar_dari_byte(data) {
+    isi anggota = []
+    isi i = panjang(data) - 1
+    isi nilai = 0
+    isi bit = 0
+    selama i >= 0 {
+        nilai = nilai + byte_pada(data, i) * pangkat2(bit)
+        bit = bit + 8
+        jika bit >= 26 {
+            tambah(anggota, nilai % BASIS)
+            nilai = lantai(nilai / BASIS)
+            bit = bit - 26
+        }
+        i = i - 1
+    }
+    jika nilai > 0 atau panjang(anggota) == 0 {
+        tambah(anggota, nilai)
+    }
+    kembali rapikan_besar(anggota)
+}
+
+fungsi pangkat2(n) {
+    isi hasil = 1
+    isi i = 0
+    selama i < n {
+        hasil = hasil * 2
+        i = i + 1
+    }
+    kembali hasil
+}
+
+fungsi rapikan_besar(anggota) {
+    isi n = panjang(anggota)
+    selama n > 1 dan anggota[n - 1] == 0 {
+        n = n - 1
+    }
+    isi hasil = []
+    isi i = 0
+    selama i < n {
+        tambah(hasil, anggota[i])
+        i = i + 1
+    }
+    kembali hasil
+}
+
+fungsi besar_ke_byte(anggota, ukuran) {
+    isi hasil = []
+    isi nilai = 0
+    isi bit = 0
+    isi indeks = 0
+    isi keluar = []
+    selama panjang(keluar) < ukuran {
+        selama bit < 8 dan indeks < panjang(anggota) {
+            nilai = nilai + anggota[indeks] * pangkat2(bit)
+            bit = bit + 26
+            indeks = indeks + 1
+        }
+        tambah(keluar, byte_satu(nilai))
+        nilai = lantai(nilai / 256)
+        bit = bit - 8
+        jika bit < 0 {
+            bit = 0
+            nilai = 0
+        }
+    }
+    // Balik urutan: byte tertinggi dulu.
+    isi i = panjang(keluar) - 1
+    selama i >= 0 {
+        tambah(hasil, keluar[i])
+        i = i - 1
+    }
+    kembali gabung_teks(hasil, "")
+}
+
+fungsi banding_besar(a, b) {
+    isi na = panjang(rapikan_besar(a))
+    isi nb = panjang(rapikan_besar(b))
+    jika na != nb {
+        jika na > nb {
+            kembali 1
+        }
+        kembali -1
+    }
+    isi i = na - 1
+    selama i >= 0 {
+        jika a[i] != b[i] {
+            jika a[i] > b[i] {
+                kembali 1
+            }
+            kembali -1
+        }
+        i = i - 1
+    }
+    kembali 0
+}
+
+// a - b, syarat a >= b.
+fungsi kurang_besar(a, b) {
+    isi hasil = []
+    isi pinjam = 0
+    isi i = 0
+    selama i < panjang(a) {
+        isi nilai_b = 0
+        jika i < panjang(b) {
+            nilai_b = b[i]
+        }
+        isi selisih = a[i] - nilai_b - pinjam
+        jika selisih < 0 {
+            selisih = selisih + BASIS
+            pinjam = 1
+        } kalau tidak {
+            pinjam = 0
+        }
+        tambah(hasil, selisih)
+        i = i + 1
+    }
+    kembali rapikan_besar(hasil)
+}
+
+fungsi besar_tambah(a, b) {
+    isi hasil = []
+    isi simpan = 0
+    isi n = panjang(a)
+    jika panjang(b) > n {
+        n = panjang(b)
+    }
+    isi i = 0
+    selama i < n {
+        isi nilai_a = 0
+        isi nilai_b = 0
+        jika i < panjang(a) {
+            nilai_a = a[i]
+        }
+        jika i < panjang(b) {
+            nilai_b = b[i]
+        }
+        isi jumlah = nilai_a + nilai_b + simpan
+        tambah(hasil, jumlah % BASIS)
+        simpan = lantai(jumlah / BASIS)
+        i = i + 1
+    }
+    jika simpan > 0 {
+        tambah(hasil, simpan)
+    }
+    kembali rapikan_besar(hasil)
+}
+
+// Kali sekolah biasa (untuk hasil akhir CRT h*q).
+fungsi besar_kali(a, b) {
+    isi hasil = []
+    isi i = 0
+    selama i < panjang(a) + panjang(b) {
+        tambah(hasil, 0)
+        i = i + 1
+    }
+    i = 0
+    selama i < panjang(a) {
+        isi simpan = 0
+        isi j = 0
+        selama j < panjang(b) {
+            isi jumlah = hasil[i + j] + a[i] * b[j] + simpan
+            hasil[i + j] = jumlah % BASIS
+            simpan = lantai(jumlah / BASIS)
+            j = j + 1
+        }
+        hasil[i + panjang(b)] = hasil[i + panjang(b)] + simpan
+        i = i + 1
+    }
+    kembali rapikan_besar(hasil)
+}
+
+// Konteks Montgomery untuk modulus ganjil n.
+fungsi mont_siapkan(n) {
+    isi jumlah = panjang(n)
+    // n' = -n^-1 mod BASIS, Newton lima putaran dari 1.
+    isi n0 = n[0]
+    isi invers = 1
+    isi i = 0
+    selama i < 5 {
+        isi hasil_kali = (invers * n0) % BASIS
+        isi dua_kurang = (2 - hasil_kali) % BASIS
+        jika dua_kurang < 0 {
+            dua_kurang = dua_kurang + BASIS
+        }
+        invers = (invers * dua_kurang) % BASIS
+        i = i + 1
+    }
+    isi n_aksen = (BASIS - invers) % BASIS
+    // R^2 mod n dengan penggandaan berulang 2*26*jumlah kali.
+    isi r2 = [1]
+    isi langkah = 0
+    selama langkah < 52 * jumlah {
+        r2 = besar_tambah(r2, r2)
+        jika banding_besar(r2, n) >= 0 {
+            r2 = kurang_besar(r2, n)
+        }
+        langkah = langkah + 1
+    }
+    kembali {"n": n, "jumlah": jumlah, "n_aksen": n_aksen,
+        "r2": r2}
+}
+
+fungsi mont_isi(anggota, jumlah) {
+    isi hasil = []
+    isi i = 0
+    selama i < jumlah {
+        jika i < panjang(anggota) {
+            tambah(hasil, anggota[i])
+        } kalau tidak {
+            tambah(hasil, 0)
+        }
+        i = i + 1
+    }
+    kembali hasil
+}
+
+// Perkalian Montgomery CIOS: a*b*R^-1 mod n.
+fungsi mont_kali(konteks, a, b) {
+    isi n = konteks.n
+    isi jumlah = konteks.jumlah
+    isi aa = mont_isi(a, jumlah)
+    isi bb = mont_isi(b, jumlah)
+    isi t = []
+    isi i = 0
+    selama i < jumlah + 2 {
+        tambah(t, 0)
+        i = i + 1
+    }
+    i = 0
+    selama i < jumlah {
+        isi simpan = 0
+        isi j = 0
+        selama j < jumlah {
+            isi jumlah_nilai = t[j] + aa[j] * bb[i] + simpan
+            t[j] = jumlah_nilai % BASIS
+            simpan = lantai(jumlah_nilai / BASIS)
+            j = j + 1
+        }
+        isi gabung = t[jumlah] + simpan
+        t[jumlah] = gabung % BASIS
+        t[jumlah + 1] = lantai(gabung / BASIS)
+        isi m = (t[0] * konteks.n_aksen) % BASIS
+        simpan = lantai((t[0] + m * n[0]) / BASIS)
+        j = 1
+        selama j < jumlah {
+            jumlah_nilai = t[j] + m * n[j] + simpan
+            t[j - 1] = jumlah_nilai % BASIS
+            simpan = lantai(jumlah_nilai / BASIS)
+            j = j + 1
+        }
+        gabung = t[jumlah] + simpan
+        t[jumlah - 1] = gabung % BASIS
+        t[jumlah] = t[jumlah + 1] + lantai(gabung / BASIS)
+        i = i + 1
+    }
+    isi hasil = []
+    i = 0
+    selama i <= jumlah {
+        tambah(hasil, t[i])
+        i = i + 1
+    }
+    hasil = rapikan_besar(hasil)
+    jika banding_besar(hasil, n) >= 0 {
+        hasil = kurang_besar(hasil, n)
+    }
+    kembali hasil
+}
+
+// a^e mod n; e sebagai byte tertinggi dulu.
+fungsi mont_pangkat(konteks, a, e_byte) {
+    isi hasil = mont_kali(konteks, [1], konteks.r2)
+    isi dasar = mont_kali(konteks, a, konteks.r2)
+    isi i = 0
+    selama i < panjang(e_byte) {
+        isi byte_e = byte_pada(e_byte, i)
+        isi bit = 128
+        selama bit >= 1 {
+            hasil = mont_kali(konteks, hasil, hasil)
+            jika lantai(byte_e / bit) % 2 == 1 {
+                hasil = mont_kali(konteks, hasil, dasar)
+            }
+            bit = lantai(bit / 2)
+        }
+        i = i + 1
+    }
+    kembali mont_kali(konteks, hasil, [1])
+}
+
+// a modulo n per bit dari tertinggi: gandakan, tambah bit,
+// kurangi n bila mencapai. Cukup cepat untuk pesan 2048 bit.
+fungsi besar_mod(a, n) {
+    isi hasil = [0]
+    isi indeks = panjang(a) - 1
+    selama indeks >= 0 {
+        isi bit = 33554432
+        selama bit >= 1 {
+            hasil = besar_tambah(hasil, hasil)
+            jika lantai(a[indeks] / bit) % 2 == 1 {
+                hasil = besar_tambah(hasil, [1])
+            }
+            jika banding_besar(hasil, n) >= 0 {
+                hasil = kurang_besar(hasil, n)
+            }
+            bit = lantai(bit / 2)
+        }
+        indeks = indeks - 1
+    }
+    kembali hasil
+}
+
+// Tanda tangan RSA PKCS#1 v1.5 SHA-256 dengan CRT.
+// kunci: kamus byte {n, d, p, q, dp, dq, qinv} dari DER.
+fungsi tanda_rsa_sha256(kunci, pesan) {
+    isi digest = sha256_byte(pesan)
+    // DigestInfo SHA-256.
+    isi awalan = byte_dari_hex(
+        "3031300d060960864801650304020105000420")
+    isi ukuran = panjang(kunci.n)
+    isi sisa = ukuran - panjang(awalan) - panjang(digest) - 3
+    jika sisa < 8 {
+        lempar "kunci RSA terlalu kecil"
+    }
+    isi em = byte_satu(0) + byte_satu(1) +
+        ulang_teks(byte_satu(255), sisa) + byte_satu(0) +
+        awalan + digest
+    isi m = besar_dari_byte(em)
+    isi p = besar_dari_byte(kunci.p)
+    isi q = besar_dari_byte(kunci.q)
+    isi konteks_p = mont_siapkan(p)
+    isi konteks_q = mont_siapkan(q)
+    isi m_p = besar_mod(m, p)
+    isi m_q = besar_mod(m, q)
+    isi s1 = mont_pangkat(konteks_p, m_p, kunci.dp)
+    isi s2 = mont_pangkat(konteks_q, m_q, kunci.dq)
+    // h = qinv * (s1 - s2) mod p
+    isi selisih = s1
+    jika banding_besar(s1, s2) >= 0 {
+        selisih = kurang_besar(s1, s2)
+    } kalau tidak {
+        selisih = kurang_besar(besar_tambah(s1, p), s2)
+    }
+    isi qinv = besar_dari_byte(kunci.qinv)
+    isi h = mont_kali(konteks_p,
+        mont_kali(konteks_p, qinv, konteks_p.r2),
+        mont_kali(konteks_p, selisih, konteks_p.r2))
+    h = mont_kali(konteks_p, h, [1])
+    isi hasil = besar_tambah(s2, besar_kali(h, q))
+    kembali besar_ke_byte(hasil, ukuran)
+}
