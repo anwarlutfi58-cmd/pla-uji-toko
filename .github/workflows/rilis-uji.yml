@@ -10,14 +10,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Ambil APK uji dari repo
-        run: curl -fsSL -o PlaUjiToko-uji-v0.5.apk https://raw.githubusercontent.com/anwarlutfi58-cmd/pla-uji-toko/main/PlaUjiToko-uji-v0.5.apk
+        run: curl -fsSL -o PlaUjiToko-uji-v0.6.apk https://raw.githubusercontent.com/anwarlutfi58-cmd/pla-uji-toko/main/PlaUjiToko-uji-v0.6.apk
       - name: Periksa hash APK uji
-        run: echo "349d5c07f2cd4df440fb1ce305a48adfb1addad0b11955ca707f77d152e0dbbd  PlaUjiToko-uji-v0.5.apk" | sha256sum -c -
+        run: echo "9f9e93698010fdad643a21b49d22391629fd133ef5f482b2ede07f7cc3dc4365  PlaUjiToko-uji-v0.6.apk" | sha256sum -c -
       - name: Unggah artefak APK
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: PlaUjiToko
-          path: PlaUjiToko-uji-v0.5.apk
+          path: PlaUjiToko-uji-v0.6.apk
           if-no-files-found: error
           retention-days: 90
       - name: Unggah ke Release prerelease
@@ -25,5 +25,5 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: anwarlutfi58-cmd/pla-uji-toko
         run: |
-          gh release view uji-v0.5 >/dev/null 2>&1 || gh release create uji-v0.5 --prerelease --title "PlaUjiToko uji v0.5 (pengemas APK Bahasa Nusantara sendiri)" --notes "Dibangun memakai pengemas APK Bahasa Nusantara sendiri (folder pengemas/): manifest biner, ZIP sejajar, tanda tangan v1+v2 kunci PLA resmi. Isi setara uji-v0.4, tampilan sama persis. Aplikasi uji terpisah, bukan PLA Store resmi."
-          gh release upload uji-v0.5 PlaUjiToko-uji-v0.5.apk --clobber
+          gh release view uji-v0.6 >/dev/null 2>&1 || gh release create uji-v0.6 --prerelease --title "PlaUjiToko uji v0.6 (runtime dan DEX khusus toko)" --notes "Runtime dan DEX khusus toko: isi kamera, mikrofon, sensor, Bluetooth, equalizer, dan media generik dibuang; hanya kebutuhan toko yang disisakan. APK 550.238 byte, bytecode toko identik uji-v0.5, tampilan sama persis, tanda tangan kunci PLA resmi. Aplikasi uji terpisah, bukan PLA Store resmi."
+          gh release upload uji-v0.6 PlaUjiToko-uji-v0.6.apk --clobber

@@ -20,8 +20,8 @@ berkas-berkas pendek per bagian di folder `toko/`
 sama persis uji-v0.2.
 
 APK uji ada di artefak build terbaru (menu Unduh APK
-terbaru), Release prerelease `uji-v0.5`, dan berkas
-`PlaUjiToko-uji-v0.5.apk` di repo ini. PLA Store resmi
+terbaru), Release prerelease `uji-v0.6`, dan berkas
+`PlaUjiToko-uji-v0.6.apk` di repo ini. PLA Store resmi
 tidak berubah sebelum hasil uji di HP dinyatakan beres.
 
 Uji-v0.4 dibangun memakai penyusun Bahasa Nusantara
@@ -32,3 +32,11 @@ Uji-v0.5 dibangun memakai pengemas APK Bahasa Nusantara
 sendiri (folder `pengemas/`), bukan pengemas Python:
 manifest biner, ZIP sejajar, tanda tangan v1+v2 kunci
 PLA resmi; isi setara uji-v0.4, tampilan sama persis.
+
+Uji-v0.6 memakai runtime dan DEX khusus toko
+(`runtime-toko/`, varian NUSANTARA_TOKO_SAJA): isi
+kamera, mikrofon, sensor, Bluetooth, equalizer, dan
+media generik dibuang dari APK; yang disisakan hanya
+kebutuhan toko. APK menyusut 1.062.318 -> 550.238
+byte, bytecode toko identik uji-v0.5, tampilan sama
+persis, izin manifest tetap 7 seperlunya.

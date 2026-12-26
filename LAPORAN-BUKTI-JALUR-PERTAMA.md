@@ -208,3 +208,103 @@ alat bangun memakai batas langkah dinaikkan lewat
 define (runtime Android di APK tetap bawaan); runtime
 C tahap kemandirian berikutnya yang berat. PLA Store
 resmi/katalog tidak diubah.
+
+## Audit kerapian uji-v0.5 untuk pemindaian Play Protect (26 Des 2026)
+
+Syarat Bos: rapi, tidak membuat curiga ketika Google
+Play Store/Play Protect memindai aplikasi yang diinstal.
+Audit APK terbit uji-v0.5 (1.062.318 byte) di komputer,
+tanpa versi baru karena sudah rapi:
+
+- Struktur standar 11 entri: AndroidManifest.xml,
+  classes.dex, resources.arsc, assets/program.nbc,
+  assets/program.nus, lib 3 ABI, META-INF v1. Tidak ada
+  berkas tersembunyi/terenkripsi, komentar ZIP kosong,
+  tidak ada data ekor sesudah EOCD, tanggal 1980 pola
+  build reproduksibel, extra penyelarasan 0xd935 standar
+  Android, pustaka asli sejajar 4096, entri tersimpan
+  sejajar 4.
+- Manifest: id.pla.ujitoko versi 5/0.5-uji, minSdk 24,
+  targetSdk 34, 7 izin seperlunya toko (INTERNET,
+  REQUEST_INSTALL_PACKAGES, REQUEST_DELETE_PACKAGES,
+  UPDATE_PACKAGES_WITHOUT_USER_ACTION, POST_NOTIFICATIONS,
+  QUERY_ALL_PACKAGES, RECEIVE_BOOT_COMPLETED), queries
+  11 paket katalog, hanya MainActivity diekspor, penerima
+  exported=false, allowBackup=false,
+  usesCleartextTraffic=false, extractNativeLibs=true.
+- Tanda tangan v1 digest semua cocok, PKCS#7 sah
+  (openssl), blok v2 struktur dan ukuran persis sama
+  dengan APK apksigner resmi pembanding (Nusantara AI),
+  sertifikat sidik jari persis kunci PLA resmi
+  3C:F4:...:C2:8F, subjek C=ID O=Anwar editor CN=Anwar.
+- DEX header/checksum sah; pustaka asli ELF sah, hanya
+  pustaka sistem Android, BIND_NOW, RELRO, tumpukan
+  tidak bisa dieksekusi, SONAME benar.
+- String: hanya URL katalog resmi GitHub PLA; tidak ada
+  pola rahasia, DexClassLoader, exec/ptrace/su, SMS,
+  aksesibilitas, atau kode tersembunyi.
+
+Sisa jujur yang bisa terlihat pemindai, warisan runtime
+generik dan bukan pengemas: DEX/pustaka asli memuat
+kelas dan string kamera/sensor/Bluetooth/rekam serta
+nama JNI equalizer/media yang tidak dipakai toko dan
+tanpa izinnya di manifest; resources.arsc kosong dan
+tidak ada ikon khusus (ikon bawaan Android); bytecode
+program.nbc buram bagi pemindai (sumber stub ikut di
+assets); kompresi deflate blok tersimpan sah tetapi
+tidak diperkecil; targetSdk 34. Perapian bagian itu
+masuk tahap runtime C berikutnya; ikon tidak ditambah
+karena tampilan jangan berubah. Play Protect sungguhan
+di HP Bos tidak diklaim dari komputer.
+
+## Uji-v0.6: runtime dan DEX khusus toko (26 Des 2026)
+
+Perintah Bos: isi yang tidak dibutuhkan toko (kamera,
+mikrofon, dan sejenisnya) dihilangkan sekarang, tidak
+menunggu tahap runtime C, supaya tidak dicurigai Play
+Protect. Dibangun varian runtime khusus toko
+(NUSANTARA_TOKO_SAJA, `bangun.sh toko`) dan DEX khusus
+toko (`buat_dex.py --toko`); runtime generik untuk
+aplikasi lain tetap utuh dan tetap hijau dibangun.
+
+Yang dibuang dari APK toko: kelas dan mesin kamera,
+sensor, Bluetooth, rekam/mikrofon, equalizer/DSP/gema/
+crossover/mixer/kompresor, visualizer, proyeksi layar,
+layanan latar equalizer, lokasi, pilih berkas, foto/
+audio/video, basis data SQLite, izin generik, kolom
+isian teks (EditText dan pendengarnya), internet
+kirim/unggah/unduh generik, folder luar, ekspor JNI
+paket equalizer/media, nama aset equalizer.nbc/
+pla-media.nbc, dan nama metode nativeHasilIzinRekam
+menjadi nativeHasilIzin. Yang disisakan hanya kebutuhan
+toko: layar/menu dan tombol TalkBack, katalog/jaringan
+ambil, unduhan, pasang/lepas/buka, notifikasi,
+simpanan katalog, pemeriksaan latar.
+
+Bukti komputer: pustaka asli menyusut arm64
+334.976 -> 166.496 byte, armeabi-v7a 358.956 -> 183.888,
+x86_64 332.008 -> 168.088; DEX 8.944 -> 3.432 byte,
+tinggal 6 kelas (MainActivity, PenerimaAksi,
+PendengarSentuh, PendengarPermukaan, PendengarKlik,
+PendengarSinkron). APK 1.062.318 -> 550.238 byte.
+Bytecode toko identik byte demi byte dengan uji-v0.5
+(SHA-256 sama), jadi tampilan/label/urutan sama persis.
+Harness khusus toko (JNIEnv tiruan, ASAN/UBSAN) lulus:
+beranda kelompok tampil penuh dari katalog tersimpan
+tanpa Segarkan (Alat Bantu 3, Game 1, Musik dan Audio
+2, Aksesibilitas 4, Islami 1), masuk kelompok, rincian
+PLA Manager dengan tombol Instal aplikasi, kembali,
+Segarkan gagal katalog tersimpan tetap tampil 11
+aplikasi, tanpa EditText dibuat. Pemindaian string
+seluruh APK bersih dari kamera/camera/sensor/Bluetooth/
+rekam/equalizer/audiofx/DynamicsProcessing/visualizer/
+proyeksi/lokasi/kontak/SMS/SQLite/shell. Izin manifest
+tetap 7 seperlunya. Tanda tangan v1 sah, digest isi v2
+cocok, sidik jari sertifikat persis kunci PLA resmi,
+paket id.pla.ujitoko versi 0.6-uji.
+
+Sisa jujur: perilaku Play Protect sungguhan di HP tidak
+diklaim dari pemeriksaan komputer; yang dibuktikan
+struktur rapi dan isi bersih. Runtime C masih tahap
+kemandirian berikutnya yang berat. PLA Store resmi/
+katalog tidak diubah.

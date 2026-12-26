@@ -8,8 +8,10 @@ manifest biner, ZIP sejajar, tanda tangan v1+v2 kunci PLA
 resmi. Skrip Python ini hanya menyiapkan PEM sementara dari
 brankas lokal, memeriksa sidik jari sertifikat, dan
 menjalankan tahap-tahap itu; nilai sandi/kunci tidak pernah
-dicetak, dicatat, atau dimasukkan ke repo. DEX masih dari
-pembuat DEX yang ada (dist/classes-ujitoko.dex).
+dicetak, dicatat, atau dimasukkan ke repo. Runtime memakai
+varian khusus toko (NUSANTARA_TOKO_SAJA, bangun.sh toko) dan
+DEX khusus toko (buat_dex.py --toko): tanpa isi kamera,
+mikrofon, sensor, Bluetooth, equalizer, dan media generik.
 """
 import hashlib
 import os
@@ -53,8 +55,8 @@ def jalankan(perintah, env=None, cwd=None):
 
 
 def main():
-    versi_code = int(sys.argv[1]) if len(sys.argv) > 1 else 5
-    versi_nama = sys.argv[2] if len(sys.argv) > 2 else "0.5-uji"
+    versi_code = int(sys.argv[1]) if len(sys.argv) > 1 else 6
+    versi_nama = sys.argv[2] if len(sys.argv) > 2 else "0.6-uji"
     sandi = baca_sandi()
     env = dict(os.environ)
     env["PLA_SANDI_SEMENTARA"] = sandi
@@ -122,8 +124,19 @@ def main():
             os.path.join(AKAR, "pengemas", "pengemas.nus"),
             pengemas_nbc)
 
+        # Runtime khusus toko + DEX khusus toko.
+        jalankan(["bash",
+                  os.path.join(AKAR, "jalur-pertama", "runtime",
+                               "bangun.sh"), "toko"], env)
+        jalankan([sys.executable,
+                  os.path.join(AKAR, "jalur-pertama", "alat",
+                               "buat_dex.py"),
+                  "--package", "id.pla.ujitoko", "--toko",
+                  "--out",
+                  os.path.join(AKAR, "dist",
+                               "classes-ujitoko.dex")], env)
         runtime = os.path.join(AKAR, "jalur-pertama", "runtime",
-                               "build")
+                               "build", "toko")
         keluar = os.path.join(AKAR, "dist", "PlaUjiToko.apk")
         baris_masuk = [
             os.path.join(runtime, "arm64-v8a", "libnusantara.so"),
