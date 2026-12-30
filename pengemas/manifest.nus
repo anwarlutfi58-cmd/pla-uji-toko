@@ -21,10 +21,12 @@ isi ID_ATRIBUT = [
     ["foregroundServiceType", 16844185],
     ["allowAudioPlaybackCapture", 16844289],
     ["required", 16843406], ["allowBackup", 16843392],
-    ["usesCleartextTraffic", 16844012]
+    ["usesCleartextTraffic", 16844012],
+    ["roundIcon", 16844076]
 ]
 
 // Jenis nilai Res_value.
+isi JENIS_RUJUKAN = 1
 isi JENIS_TEKS = 3
 isi JENIS_ANGKA = 16
 isi JENIS_HEX = 17
@@ -144,18 +146,26 @@ fungsi elemen_nama(nama_elemen, nilai_nama) {
 // Mode lama (dengan pustaka asli): keluaran tidak berubah.
 fungsi buat_manifest_toko(paket, label, versi_code, versi_nama) {
     kembali buat_manifest_toko_dalam(paket, label,
-        versi_code, versi_nama, benar)
+        versi_code, versi_nama, benar, salah)
 }
 
 // Mode tanpa pustaka asli (tanpa .so di APK).
 fungsi buat_manifest_toko_tanpa_asli(paket, label,
         versi_code, versi_nama) {
     kembali buat_manifest_toko_dalam(paket, label,
-        versi_code, versi_nama, salah)
+        versi_code, versi_nama, salah, salah)
+}
+
+// Mode tanpa pustaka asli dengan ikon sendiri
+// (mipmap/ic_launcher, lihat ikon.nus).
+fungsi buat_manifest_toko_ikon(paket, label,
+        versi_code, versi_nama) {
+    kembali buat_manifest_toko_dalam(paket, label,
+        versi_code, versi_nama, salah, benar)
 }
 
 fungsi buat_manifest_toko_dalam(paket, label, versi_code,
-        versi_nama, pakai_pustaka_asli) {
+        versi_nama, pakai_pustaka_asli, pakai_ikon) {
     kolam_daftar = []
     kolam_indeks = {}
     badan_manifest = []
@@ -209,6 +219,12 @@ fungsi buat_manifest_toko_dalam(paket, label, versi_code,
     isi atribut_aplikasi = [
         ["label", JENIS_TEKS, label, benar]
     ]
+    jika pakai_ikon {
+        tambah(atribut_aplikasi,
+            ["icon", JENIS_RUJUKAN, ID_IKON, benar])
+        tambah(atribut_aplikasi,
+            ["roundIcon", JENIS_RUJUKAN, ID_IKON, benar])
+    }
     jika pakai_pustaka_asli {
         tambah(atribut_aplikasi,
             ["extractNativeLibs", JENIS_BENAR_SALAH, benar, benar])

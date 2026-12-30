@@ -93,6 +93,9 @@ def main():
         dex_pilihan = os.path.abspath(dex_pilihan)
     keluar_pilihan = ambil_opsi(argumen, "--keluaran")
     paket_pilihan = ambil_opsi(argumen, "--paket") or "id.pla.ujitoko"
+    ikon_pilihan = ambil_opsi(argumen, "--ikon")
+    if ikon_pilihan:
+        ikon_pilihan = os.path.abspath(ikon_pilihan)
     label_pilihan = ambil_opsi(argumen, "--label") or "PlaUjiToko"
     kompilasi_toko = "--kompilasi-toko" in argumen
     if kompilasi_toko:
@@ -224,6 +227,8 @@ def main():
             str(versi_code), versi_nama,
             kunci_pem, sertifikat_pem, keluar,
         ]
+        if ikon_pilihan:
+            baris_masuk.append(ikon_pilihan)
         with open(os.path.join(folder, "pengemas-masuk.txt"),
                   "w", encoding="utf-8") as f:
             f.write("\n".join(baris_masuk) + "\n")

@@ -54,7 +54,7 @@ fungsi gambar_kepala(judul) {
     isi y_tombol = tepi * 0.7 + lebar_layar * 0.17
     isi y_sesudah_pesan = y_pesan +
         baris_pesan_kepala(lebar_layar) *
-        (lebar_layar * 0.038 * 0.85) + lebar_layar * 0.02
+        (lebar_layar * 0.038 * 1.15) + lebar_layar * 0.02
     jika y_sesudah_pesan > y_tombol {
         y_tombol = y_sesudah_pesan
     }

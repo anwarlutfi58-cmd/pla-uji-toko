@@ -1,0 +1,94 @@
+// Pengemas APK Bahasa Nusantara sendiri.
+// Bagian: ikon aplikasi. resources.arsc berisi satu
+// sumber daya mipmap/ic_launcher (id 0x7f010000) yang
+// menunjuk berkas res/mipmap-xxxhdpi-v4/ic_launcher.png
+// di dalam APK, struktur standar seperti keluaran
+// aapt2: kolam teks global, paket 0x7f, kolam jenis dan
+// kunci, typeSpec, dan type berkepadatan 640 dpi.
+// Manifest menunjuknya lewat android:icon dan
+// android:roundIcon.
+
+isi ID_IKON = 2130771968
+isi JALUR_IKON = "res/mipmap-xxxhdpi-v4/ic_launcher.png"
+
+// Kolam teks satu isi UTF-8 (tanda 256).
+fungsi kolam_satu_utf8(teks) {
+    isi data = byte_satu(panjang(teks)) +
+        byte_satu(panjang(teks)) + teks + byte_satu(0)
+    selama panjang(data) % 4 != 0 {
+        data = data + byte_satu(0)
+    }
+    kembali u16le(1) + u16le(28) +
+        u32le(32 + panjang(data)) + u32le(1) + u32le(0) +
+        u32le(256) + u32le(32) + u32le(0) + u32le(0) + data
+}
+
+// Kolam teks satu isi UTF-16 (tanpa tanda).
+fungsi kolam_satu_utf16(teks) {
+    isi data = u16le(panjang(teks))
+    isi i = 0
+    selama i < panjang(teks) {
+        data = data + u16le(kode_byte(potong_teks(teks, i,
+            i + 1)))
+        i = i + 1
+    }
+    data = data + u16le(0)
+    selama panjang(data) % 4 != 0 {
+        data = data + byte_satu(0)
+    }
+    kembali u16le(1) + u16le(28) +
+        u32le(32 + panjang(data)) + u32le(1) + u32le(0) +
+        u32le(0) + u32le(32) + u32le(0) + u32le(0) + data
+}
+
+// Nama paket pada kepala paket: 128 huruf UTF-16.
+fungsi nama_paket_arsc(paket) {
+    isi hasil = ""
+    isi i = 0
+    selama i < 128 {
+        jika i < panjang(paket) {
+            hasil = hasil + u16le(kode_byte(potong_teks(
+                paket, i, i + 1)))
+        } kalau tidak {
+            hasil = hasil + u16le(0)
+        }
+        i = i + 1
+    }
+    kembali hasil
+}
+
+// resources.arsc dengan ikon mipmap/ic_launcher.
+fungsi buat_resources_ikon(paket) {
+    isi kolam_global = kolam_satu_utf8(JALUR_IKON)
+    isi kolam_jenis = kolam_satu_utf16("mipmap")
+    isi kolam_kunci = kolam_satu_utf8("ic_launcher")
+    // typeSpec jenis 1, satu entri.
+    isi spesifikasi = u16le(514) + u16le(16) + u32le(20) +
+        byte_satu(1) + byte_satu(0) + u16le(0) + u32le(1) +
+        u32le(0)
+    // type jenis 1: konfigurasi 64 byte berkepadatan
+    // 640 dpi (xxxhdpi), satu entri berkas PNG.
+    isi konfigurasi = u32le(64) + u32le(0) + u32le(0) +
+        u16le(0) + u16le(640)
+    isi nol = 0
+    selama nol < 12 {
+        konfigurasi = konfigurasi + u32le(0)
+        nol = nol + 1
+    }
+    isi entri = u16le(8) + u16le(0) + u32le(0) +
+        u16le(8) + byte_satu(0) + byte_satu(3) + u32le(0)
+    isi jenis = u16le(513) + u16le(84) + u32le(104) +
+        byte_satu(1) + byte_satu(0) + u16le(0) + u32le(1) +
+        u32le(88) + konfigurasi + u32le(0) + entri
+    isi badan_paket = kolam_jenis + kolam_kunci +
+        spesifikasi + jenis
+    isi paket_chunk = u16le(512) + u16le(288) +
+        u32le(288 + panjang(badan_paket)) + u32le(127) +
+        nama_paket_arsc(paket) + u32le(288) + u32le(0) +
+        u32le(288 + panjang(kolam_jenis)) + u32le(0) +
+        u32le(0) + badan_paket
+    isi total = 12 + panjang(kolam_global) +
+        panjang(paket_chunk)
+    kembali u16le(2) + u16le(12) + u32le(total) +
+        u32le(1) + kolam_global + paket_chunk
+}

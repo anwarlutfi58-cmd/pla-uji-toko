@@ -16,9 +16,11 @@ fungsi aksi_segarkan() {
     }
     // Simpan supaya tampil lagi sesudah latar dihapus.
     tulis_berkas(jalur_katalog(), isi_katalog)
-    pesan = "Katalog asli terambil dan tersimpan, " +
-        teks(panjang(daftar)) + " aplikasi, versi katalog " +
-        teks(versi_katalog)
+    pesan = "Katalog terbaru terambil dan tersimpan. " +
+        "Ada " + teks(panjang(daftar)) +
+        " aplikasi yang bisa dipasang dan diperbarui " +
+        "dari toko ini. Versi katalog " +
+        teks(versi_katalog) + "."
     // Beritahu pembaruan sungguhan sekali saja.
     isi tanda = ""
     isi jumlah = 0

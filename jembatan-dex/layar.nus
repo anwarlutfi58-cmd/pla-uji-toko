@@ -73,46 +73,116 @@ fungsi mentah_gambar_kotak_bulat(x, y, l, t,
     kembali kosong
 }
 
-// Teks dibungkus per kata agar tidak keluar tepi kanan
-// layar: lebar tersedia adalah lebar layar (JB_LEBAR,
-// cadangan 1080 bila belum terisi) dikurangi x dan tepi
-// kanan 4 persen lebar layar, sama dengan tepi kiri yang
-// dipakai kepala layar. Maksimum huruf per baris dihitung
-// dari maju huruf 6 * skala. Tiap baris berikutnya turun
-// sebesar ukuran * 0.85, sama seperti tanda baris baru
-// sebelumnya. Label TalkBack tidak disentuh di sini;
-// label utuh tetap di tombol/status.
+// Lebar teks menurut huruf sistem Android pada ukuran
+// cat yang sedang berlaku, untuk membungkus per kata
+// berdasarkan lebar sungguhan, bukan jumlah huruf.
+fungsi jb_lebar_teks(teks_ukur) {
+    kembali dex_panggil(JB_CAT, "Landroid/graphics/Paint;",
+        "measureText", "F", ["Ljava/lang/String;"],
+        dex_teks_java(teks_ukur))
+}
+
+// Bungkus teks menjadi baris-baris yang muat selebar
+// lebar_tersedia menurut ukuran huruf sistem: kata utuh
+// tidak dipecah selama muat, kata yang lebih lebar dari
+// satu baris dipotong per huruf tanpa menghilangkan
+// huruf, tanda baris baru dihormati.
+fungsi jb_baris_ukur(teks_bungkus, lebar_tersedia) {
+    isi hasil = []
+    isi baris = ""
+    isi kata = ""
+    isi i = 0
+    selama i <= panjang(teks_bungkus) {
+        isi huruf = ""
+        jika i < panjang(teks_bungkus) {
+            huruf = potong_teks(teks_bungkus, i, i + 1)
+        }
+        jika huruf == " " atau huruf == "\n" atau
+                i == panjang(teks_bungkus) {
+            selama panjang(kata) > 0 {
+                jika panjang(baris) == 0 {
+                    jika jb_lebar_teks(kata) <=
+                            lebar_tersedia {
+                        baris = kata
+                        kata = ""
+                    } kalau tidak {
+                        isi potong = 1
+                        selama potong < panjang(kata) dan
+                                jb_lebar_teks(potong_teks(
+                                    kata, 0, potong + 1)) <=
+                                lebar_tersedia {
+                            potong = potong + 1
+                        }
+                        tambah(hasil, potong_teks(kata, 0,
+                            potong))
+                        kata = potong_teks(kata, potong,
+                            panjang(kata))
+                    }
+                } kalau tidak jika jb_lebar_teks(
+                        baris + " " + kata) <=
+                        lebar_tersedia {
+                    baris = baris + " " + kata
+                    kata = ""
+                } kalau tidak {
+                    tambah(hasil, baris)
+                    baris = ""
+                }
+            }
+            jika huruf == "\n" {
+                tambah(hasil, baris)
+                baris = ""
+            }
+        } kalau tidak {
+            kata = kata + huruf
+        }
+        i = i + 1
+    }
+    tambah(hasil, baris)
+    kembali hasil
+}
+
+// Teks digambar dengan huruf sistem Android yang halus
+// (Paint anti-alias dan Canvas.drawText), sama seperti
+// PLA Store sebelumnya, bukan kotak piksel 5x7 yang
+// membuat huruf putus-putus. Ukuran huruf sama dengan
+// ukuran lama: tinggi huruf besar kira-kira 0,7 kali
+// ukuran, baris berikutnya turun 1,15 kali ukuran, dan
+// y adalah tepi atas baris pertama. Teks dibungkus per
+// kata selebar layar dikurangi x dan tepi kanan 4
+// persen, diukur dengan lebar huruf sungguhan. Label
+// TalkBack tidak disentuh di sini; label utuh tetap di
+// tombol/status.
 fungsi mentah_gambar_teks(x, y, ukuran, teks_gambar,
         r, g, b) {
     jika JB_KANVAS == kosong { kembali kosong }
-    isi skala = ukuran / 10
-    jika bukan (skala >= 1) { skala = 1 }
-    jika skala > 64 { skala = 64 }
+    isi ukuran_huruf = ukuran
+    jika bukan (ukuran_huruf >= 10) { ukuran_huruf = 10 }
+    jika ukuran_huruf > 640 { ukuran_huruf = 640 }
     isi lebar_layar = JB_LEBAR
     jika bukan (lebar_layar > 0) { lebar_layar = 1080 }
     isi lebar_tersedia = lebar_layar - x -
         lebar_layar * 0.04
-    isi maks_huruf = lantai(lebar_tersedia / (6 * skala))
-    jika bukan (maks_huruf >= 1) { maks_huruf = 1 }
+    jika bukan (lebar_tersedia > 0) {
+        lebar_tersedia = lebar_layar * 0.5
+    }
     isi yy = y
     coba {
         jb_atur_cat(r, g, b)
-        isi daftar_baris = jb_baris_teks(teks_gambar,
-            maks_huruf)
+        dex_panggil(JB_CAT, "Landroid/graphics/Paint;",
+            "setAntiAlias", "V", ["Z"], benar)
+        dex_panggil(JB_CAT, "Landroid/graphics/Paint;",
+            "setTextSize", "V", ["F"], ukuran_huruf)
+        isi daftar_baris = jb_baris_ukur(teks_gambar,
+            lebar_tersedia)
         isi n = 0
         selama n < panjang(daftar_baris) {
-            isi baris = daftar_baris[n]
-            isi kursor = x
-            isi i = 0
-            selama i < panjang(baris) {
-                isi kode = kode_byte(potong_teks(baris, i,
-                    i + 1))
-                jb_gambar_huruf(kursor, yy, skala,
-                    jb_pola_huruf(kode))
-                kursor = kursor + 6 * skala
-                i = i + 1
-            }
-            yy = yy + ukuran * 0.85
+            dex_panggil(JB_KANVAS,
+                "Landroid/graphics/Canvas;", "drawText",
+                "V", ["Ljava/lang/String;", "F", "F",
+                    "Landroid/graphics/Paint;"],
+                dex_teks_java(daftar_baris[n]), x,
+                yy + ukuran_huruf * 0.7, JB_CAT)
+            yy = yy + ukuran * 1.15
             n = n + 1
         }
     } tangkap galat {
@@ -135,12 +205,12 @@ fungsi mentah_catat_tombol(x, y, l, t, label) {
     isi ll = jb_bulat(x + l) - xx
     isi tt = jb_bulat(y + t) - yy
     tambah(JB_ELEMEN_BARU,
-        [xx, yy, ll, tt, jb_potong_byte(label, 127)])
+        [xx, yy, ll, tt, jb_potong_byte(label, 8191)])
     kembali kosong
 }
 
 fungsi mentah_catat_status(teks_status) {
-    JB_STATUS_AKSES = jb_potong_byte(teks_status, 639)
+    JB_STATUS_AKSES = jb_potong_byte(teks_status, 8191)
     kembali kosong
 }
 

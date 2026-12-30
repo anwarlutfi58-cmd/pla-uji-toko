@@ -16,7 +16,7 @@ fungsi utama() {
     }
     // Uji mandiri di komputer: kelompok dan logika tombol.
     cetak(pesan)
-    untuk k dalam kelompok_semua {
+    untuk k dalam kelompok_tampil() {
         cetak(k, jumlah_kelompok(k))
     }
     untuk a dalam daftar {

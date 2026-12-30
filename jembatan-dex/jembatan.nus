@@ -6,8 +6,6 @@
 // kelas-android.nus tidak dimasukkan di sini; berkas itu
 // dipakai penyusun DEX saat membangun APK.
 masukkan "keadaan.nus"
-masukkan "huruf.nus"
-masukkan "bungkus.nus"
 masukkan "layar.nus"
 masukkan "tombol.nus"
 masukkan "paket.nus"

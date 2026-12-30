@@ -9,7 +9,7 @@ fungsi gambar() {
     isi tinggi_baris = tinggi_layar * 0.075
     jika layar == "kelompok" {
         isi y = gambar_kepala("PLA Store")
-        untuk k dalam kelompok_semua {
+        untuk k dalam kelompok_tampil() {
             isi label = k + ", " + teks(jumlah_kelompok(k)) +
                 " aplikasi"
             tombol_baru(tepi, y, lebar, tinggi_baris, k, label)
@@ -21,7 +21,11 @@ fungsi gambar() {
     jika layar == "daftar" {
         isi y = gambar_kepala(kelompok_dipilih)
         untuk a dalam daftar {
-            jika a.kategori == kelompok_dipilih {
+            isi kategori_a = a.kategori
+            jika panjang(kategori_a) == 0 {
+                kategori_a = "Lainnya"
+            }
+            jika kategori_a == kelompok_dipilih {
                 isi label = a.nama + ", M Lutfi Anwar, " +
                     keadaan_aplikasi(a)
                 tombol_baru(tepi, y, lebar, tinggi_baris,

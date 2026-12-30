@@ -1,8 +1,33 @@
 // Logika aplikasi: kelompok, varian, keadaan, tombol utama.
+// Kelompok yang tampil diambil dari kategori katalog:
+// lima kelompok lama tetap di depan dengan urutan sama,
+// kategori baru apa pun dari katalog muncul sesudahnya
+// menurut urutan kemunculannya, dan kelompok kosong tidak
+// ditampilkan. Aplikasi baru berkategori baru jadi muncul
+// sesudah Segarkan Katalog tanpa memperbarui toko.
+fungsi kelompok_tampil() {
+    isi hasil = []
+    untuk k dalam kelompok_semua {
+        jika jumlah_kelompok(k) > 0 { tambah(hasil, k) }
+    }
+    untuk a dalam daftar {
+        isi kategori = a.kategori
+        jika panjang(kategori) == 0 { kategori = "Lainnya" }
+        isi sudah = salah
+        untuk k dalam hasil {
+            jika k == kategori { sudah = benar }
+        }
+        jika sudah == salah { tambah(hasil, kategori) }
+    }
+    kembali hasil
+}
+
 fungsi jumlah_kelompok(kelompok) {
     isi jumlah = 0
     untuk a dalam daftar {
-        jika a.kategori == kelompok { jumlah = jumlah + 1 }
+        isi kategori = a.kategori
+        jika panjang(kategori) == 0 { kategori = "Lainnya" }
+        jika kategori == kelompok { jumlah = jumlah + 1 }
     }
     kembali jumlah
 }

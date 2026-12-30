@@ -319,7 +319,7 @@ fungsi mentah_sinkron() {
 
 // Pengumuman tertunda diposkan ke UI lewat sinkron.
 fungsi mentah_umumkan(teks_umum) {
-    JB_UMUM_TEKS = jb_potong_byte(teks_umum, 511)
+    JB_UMUM_TEKS = jb_potong_byte(teks_umum, 8191)
     JB_UMUM_TERTUNDA = benar
     jb_jadwalkan_sinkron()
     kembali kosong

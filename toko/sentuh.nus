@@ -11,7 +11,7 @@ fungsi sentuh(x, y, jenis) {
            y >= t[1] dan y <= t[1] + t[3] {
             isi label = t[4]
             jika layar == "kelompok" {
-                untuk k dalam kelompok_semua {
+                untuk k dalam kelompok_tampil() {
                     jika label == k {
                         kelompok_dipilih = k
                         layar = "daftar"

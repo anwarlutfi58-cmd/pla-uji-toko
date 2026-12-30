@@ -27,6 +27,7 @@
 masukkan "../penyusun/teks-bantu.nus"
 masukkan "byte.nus"
 masukkan "manifest.nus"
+masukkan "ikon.nus"
 masukkan "zip.nus"
 masukkan "rsa.nus"
 masukkan "der.nus"
@@ -67,8 +68,15 @@ fungsi jalankan_pengemas() {
             "arm64 dan armv7 (x86_64 boleh '-'), atau '-' " +
             "untuk ketiganya (mode tanpa pustaka asli)"
     }
+    // Baris ke-14 pilihan: jalur PNG ikon aplikasi.
+    isi jalur_ikon = "-"
+    jika panjang(baris) >= 14 { jalur_ikon = baris[13] }
+    isi pakai_ikon = jalur_kosong(jalur_ikon) == salah
     isi data_manifest = ""
-    jika tanpa_pustaka_asli {
+    jika tanpa_pustaka_asli dan pakai_ikon {
+        data_manifest = buat_manifest_toko_ikon(paket,
+            label, versi_code, versi_nama)
+    } kalau tidak jika tanpa_pustaka_asli {
         data_manifest = buat_manifest_toko_tanpa_asli(paket,
             label, versi_code, versi_nama)
     } kalau tidak {
@@ -86,6 +94,15 @@ fungsi jalankan_pengemas() {
             "data": buat_resources_kosong(),
             "kompres": salah, "sejajar": 4}
     ]
+    jika pakai_ikon {
+        entri[2] = {"nama": "resources.arsc",
+            "data": buat_resources_ikon(paket),
+            "kompres": salah, "sejajar": 4}
+        tambah(entri,
+            {"nama": JALUR_IKON,
+                "data": baca_wajib(jalur_ikon, "ikon PNG"),
+                "kompres": salah, "sejajar": 4})
+    }
     jika bukan jalur_kosong(baris[3]) {
         tambah(entri,
             {"nama": "assets/program.nbc",
