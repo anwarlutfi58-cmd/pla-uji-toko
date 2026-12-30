@@ -145,7 +145,7 @@ fungsi jb_gambar_ulang_dalam() {
         isi pesan = JB_PESAN_GALAT
         jika panjang(pesan) == 0 { pesan = VM_GALAT }
         mentah_gambar_latar(44, 54, 86)
-        mentah_gambar_teks(40, 80, 56, "PlaUjiToko",
+        mentah_gambar_teks(40, 80, 56, "PLA Store",
             255, 255, 255)
         mentah_gambar_teks(40, 170, 40,
             "Ada yang gagal dimuat", 255, 210, 160)
@@ -200,7 +200,7 @@ fungsi jb_layar_cadangan(aktivitas) {
             ["Landroid/content/Context;"], aktivitas)
         dex_panggil(teks_view, "Landroid/widget/TextView;",
             "setText", "V", ["Ljava/lang/CharSequence;"],
-            dex_teks_java("PlaUjiToko\n" +
+            dex_teks_java("PLA Store\n" +
                 "Ada yang gagal dimuat.\n" +
                 "Tutup lalu buka lagi aplikasinya."))
         dex_panggil(aktivitas, "Landroid/app/Activity;",

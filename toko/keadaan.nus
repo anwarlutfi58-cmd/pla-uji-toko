@@ -8,7 +8,7 @@
 // lanjut sesudah putus, notifikasi sekali hilang 10 menit,
 // pemeriksaan latar berkala.
 
-isi pesan = "PlaUjiToko siap"
+isi pesan = "PLA Store siap"
 isi tombol = []
 isi layar = "kelompok"
 isi kelompok_dipilih = ""

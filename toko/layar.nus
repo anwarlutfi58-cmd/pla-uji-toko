@@ -8,7 +8,7 @@ fungsi gambar() {
     isi lebar = lebar_layar - tepi * 2
     isi tinggi_baris = tinggi_layar * 0.075
     jika layar == "kelompok" {
-        isi y = gambar_kepala("PlaUjiToko")
+        isi y = gambar_kepala("PLA Store")
         untuk k dalam kelompok_semua {
             isi label = k + ", " + teks(jumlah_kelompok(k)) +
                 " aplikasi"

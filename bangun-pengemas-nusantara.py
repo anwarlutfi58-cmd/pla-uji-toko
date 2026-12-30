@@ -92,6 +92,11 @@ def main():
     if dex_pilihan:
         dex_pilihan = os.path.abspath(dex_pilihan)
     keluar_pilihan = ambil_opsi(argumen, "--keluaran")
+    paket_pilihan = ambil_opsi(argumen, "--paket") or "id.pla.ujitoko"
+    label_pilihan = ambil_opsi(argumen, "--label") or "PlaUjiToko"
+    kompilasi_toko = "--kompilasi-toko" in argumen
+    if kompilasi_toko:
+        argumen.remove("--kompilasi-toko")
     if keluar_pilihan:
         keluar_pilihan = os.path.abspath(keluar_pilihan)
     versi_code = int(argumen[0]) if argumen else 6
@@ -170,6 +175,9 @@ def main():
                             % (keterangan, jalur))
             print("Mode tanpa pustaka asli: DEX yang ada "
                   "dipakai, runtime C tidak dibangun.")
+            if kompilasi_toko:
+                kompilasi_nusantara(
+                    os.path.join(AKAR, "uji-toko.nus"), toko_nbc)
         else:
             kompilasi_nusantara(
                 os.path.join(AKAR, "uji-toko.nus"), toko_nbc)
@@ -212,7 +220,7 @@ def main():
             "-" if tanpa_assets else os.path.join(
                 AKAR, "uji-toko.nus"),
             dex,
-            "id.pla.ujitoko", "PlaUjiToko",
+            paket_pilihan, label_pilihan,
             str(versi_code), versi_nama,
             kunci_pem, sertifikat_pem, keluar,
         ]

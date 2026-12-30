@@ -134,7 +134,7 @@ fungsi jb_kelas_android(paket) {
                 ["Ljava/lang/StringBuilder;", "<init>", "V",
                     []], [1]],
             ["const-string", 2,
-                "PlaUjiToko gagal dibuka. Sebab: "],
+                "PLA Store gagal dibuka. Sebab: "],
             ["invoke-virtual",
                 ["Ljava/lang/StringBuilder;", "append",
                     "Ljava/lang/StringBuilder;",

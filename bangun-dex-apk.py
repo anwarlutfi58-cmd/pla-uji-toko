@@ -21,7 +21,7 @@ import sys
 import tempfile
 
 AKAR = os.path.dirname(os.path.abspath(__file__))
-PAKET = "id.pla.ujitoko"
+PAKET = os.environ.get("PLA_PAKET", "id.pla.ujitoko")
 
 
 def jalankan(perintah, cwd=None):
