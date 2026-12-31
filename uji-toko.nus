@@ -1,6 +1,5 @@
-// PlaUjiToko — aplikasi uji terpisah Bahasa Nusantara jalur
-// pertama untuk kebutuhan PLA Store. BUKAN PLA Store, paket
-// id.pla.ujitoko, tidak masuk katalog. Program dipisah
+// PLA Store — toko aplikasi PLA berbahasa pemrograman
+// Nusantara sendiri, paket id.pla.store. Program dipisah
 // berkas-berkas pendek per bagian di folder toko/; urutan
 // masukkan di bawah sama persis urutan program sebelumnya,
 // tampilan tidak berubah.
